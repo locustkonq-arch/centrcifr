@@ -1,0 +1,23 @@
+{
+  "name": "centrcifr-backend",
+  "version": "1.0.0",
+  "description": "API e gerador de PDF de repertórios musicais do CentrCifr",
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js",
+    "dev": "node --watch server.js",
+    "check": "node --check server.js && node --check database.js && node --check pdfGenerator.js"
+  },
+  "engines": {
+    "node": ">=22.5.0"
+  },
+  "dependencies": {
+    "cors": "^2.8.5",
+    "dotenv": "^16.4.7",
+    "express": "^4.21.2",
+    "express-rate-limit": "^7.5.0",
+    "helmet": "^8.0.0",
+    "multer": "^2.0.0",
+    "pdf-lib": "^1.17.1"
+  }
+}

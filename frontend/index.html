@@ -1,0 +1,604 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>CentrCifr — Banco de Cifras e Gerador de Repertório em PDF</title>
+  <meta name="description" content="Organize cifras individuais em texto ou PDF em um banco de dados e gere repertórios completos em um único PDF nomeado pela data da apresentação." />
+  <meta name="robots" content="index, follow" />
+  <link rel="canonical" href="https://centrcifr.app/" />
+
+  <meta property="og:type" content="website" />
+  <meta property="og:title" content="CentrCifr — Banco de Cifras e Gerador de Repertório em PDF" />
+  <meta property="og:description" content="Armazene cifras individualmente por nome e monte repertórios em um único PDF com a data da apresentação." />
+  <meta property="og:url" content="https://centrcifr.app/" />
+  <meta property="og:image" content="https://centrcifr.app/logo.png" />
+
+  <meta name="theme-color" content="#09090b" />
+  <link rel="icon" type="image/png" sizes="64x64" href="./favicon.png?v=2" />
+  <link rel="icon" type="image/png" sizes="150x150" href="./logo.png?v=2" />
+  <link rel="shortcut icon" type="image/png" href="./favicon.png?v=2" />
+  <link rel="apple-touch-icon" href="./logo.png?v=2" />
+
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600;700&family=Space+Grotesk:wght@600;700&display=swap" rel="stylesheet" />
+
+  <link rel="stylesheet" href="./styles.css" />
+</head>
+<body>
+  <header class="site-header">
+    <div class="container header-inner">
+      <a href="#repertorio" class="brand" aria-label="CentrCifr — Início">
+        <span class="brand-mark">
+          <img src="./logo.png" alt="Logo CentrCifr" class="brand-logo" width="36" height="36" />
+        </span>
+        <span class="brand-name">Centr<span class="brand-name-accent">Cifr</span></span>
+      </a>
+
+      <nav class="desktop-nav" aria-label="Navegação principal">
+        <a href="#repertorio" class="nav-link">Ficha de Repertório</a>
+        <a href="#biblioteca" class="nav-link">Banco de Cifras</a>
+        <a href="#separar" class="nav-link">Separar (PDF / TXT)</a>
+        <a href="#historico" class="nav-link">Histórico</a>
+      </nav>
+
+      <div class="header-actions">
+        <button type="button" class="btn btn-primary btn-sm" id="btn-open-new-cifra">
+          + Nova Cifra
+        </button>
+        <button
+          type="button"
+          class="menu-toggle"
+          id="menu-toggle"
+          aria-label="Abrir menu"
+          aria-expanded="false"
+          aria-controls="mobile-nav"
+        >
+          <span class="menu-bar"></span>
+          <span class="menu-bar"></span>
+          <span class="menu-bar"></span>
+        </button>
+      </div>
+    </div>
+
+    <nav id="mobile-nav" class="mobile-nav" aria-label="Menu móvel" hidden>
+      <a href="#repertorio" class="mobile-nav-link">Ficha de Repertório</a>
+      <a href="#biblioteca" class="mobile-nav-link">Banco de Cifras</a>
+      <a href="#separar" class="mobile-nav-link">Separar (PDF / TXT)</a>
+      <a href="#historico" class="mobile-nav-link">Histórico</a>
+      <button type="button" class="btn btn-primary mobile-nav-cta" id="btn-open-new-cifra-mobile">
+        + Cadastrar Nova Cifra
+      </button>
+    </nav>
+  </header>
+
+  <main class="container main-content">
+    <!-- Cabeçalho operacional compacto -->
+    <section class="console-banner" aria-label="Resumo do acervo">
+      <div class="banner-copy">
+        <p class="eyebrow">CONSOLE DE PALCO E ENSAIO</p>
+        <h1>Monte o repertório do dia e baixe tudo em um único PDF.</h1>
+        <p class="banner-sub">
+          Cada cifra fica organizada individualmente no banco de dados (em texto ou PDF). Preencha a ficha abaixo escolhendo as músicas pelo nome e gere o caderno pronto com a data da apresentação.
+        </p>
+      </div>
+      <div class="stats-strip" aria-label="Estatísticas do banco">
+        <div class="stat-card">
+          <span class="stat-label">Cifras no banco</span>
+          <strong class="stat-value" id="stat-total">0</strong>
+        </div>
+        <div class="stat-card">
+          <span class="stat-label">Texto / PDF</span>
+          <strong class="stat-value" id="stat-split">0 / 0</strong>
+        </div>
+        <div class="stat-card">
+          <span class="stat-label">Repertórios gerados</span>
+          <strong class="stat-value" id="stat-reps">0</strong>
+        </div>
+      </div>
+    </section>
+
+    <!-- SEÇÃO 1: FICHA DE REPERTÓRIO -->
+    <section id="repertorio" class="panel section-anchor" aria-labelledby="repertorio-heading">
+      <div class="panel-header">
+        <div>
+          <span class="section-tag">PASSO 1</span>
+          <h2 id="repertorio-heading">Ficha de Repertório</h2>
+          <p class="panel-desc">Informe a data em que o repertório será tocado e adicione as cifras pelo nome na ordem desejada.</p>
+        </div>
+        <div class="filename-preview" id="filename-preview" aria-live="polite">
+          <span class="filename-label">PDF gerado:</span>
+          <code class="filename-code" id="filename-code">repertorio-2026-12-29.pdf</code>
+        </div>
+      </div>
+
+      <form id="repertorio-form" class="repertorio-layout" novalidate>
+        <div class="repertorio-meta">
+          <div class="field-row">
+            <div class="field">
+              <label for="rep-date">Data que será tocado <span class="req">*</span></label>
+              <input type="date" id="rep-date" name="play_date" required />
+            </div>
+            <div class="field">
+              <label for="rep-title">Evento / Ocasião (opcional)</label>
+              <input
+                type="text"
+                id="rep-title"
+                name="event_title"
+                maxlength="120"
+                placeholder="Ex: Culto de Domingo, Show Acústico, Ensaio"
+                autocomplete="off"
+              />
+            </div>
+          </div>
+
+          <div class="field">
+            <label for="cifra-picker-input">Adicionar cifra pelo nome</label>
+            <div class="picker-wrap">
+              <input
+                type="text"
+                id="cifra-picker-input"
+                class="picker-input"
+                placeholder="Digite o nome da música ou artista e pressione Enter..."
+                autocomplete="off"
+                role="combobox"
+                aria-autocomplete="list"
+                aria-expanded="false"
+                aria-controls="cifra-picker-list"
+              />
+              <button type="button" class="btn btn-secondary" id="btn-picker-add">
+                Adicionar
+              </button>
+              <ul
+                id="cifra-picker-list"
+                class="picker-dropdown"
+                role="listbox"
+                aria-label="Sugestões de cifras"
+                hidden
+              ></ul>
+            </div>
+            <p class="field-hint">Você também pode clicar em <strong>+ Repertório</strong> em qualquer música listada no Banco de Cifras abaixo.</p>
+          </div>
+
+          <div class="field">
+            <label for="rep-notes">Observações do repertório (opcional)</label>
+            <textarea
+              id="rep-notes"
+              name="notes"
+              rows="2"
+              maxlength="400"
+              placeholder="Ex: Afinação padrão, violão com capo na 2ª casa na música 02..."
+            ></textarea>
+          </div>
+
+          <label class="checkbox-field">
+            <input type="checkbox" id="rep-include-cover" checked />
+            <span>Incluir página de capa com índice numerado das músicas e páginas</span>
+          </label>
+        </div>
+
+        <div class="setlist-box">
+          <div class="setlist-head">
+            <div>
+              <h3>Músicas na ficha</h3>
+              <p class="setlist-meta" id="setlist-summary">Nenhuma cifra adicionada ainda</p>
+            </div>
+            <button type="button" class="btn btn-ghost btn-xs" id="btn-clear-setlist" disabled>
+              Limpar ficha
+            </button>
+          </div>
+
+          <ol id="setlist-items" class="setlist-list" aria-live="polite"></ol>
+
+          <div id="setlist-empty" class="empty-inline">
+            <p>Nenhuma cifra selecionada.</p>
+            <span>Busque uma cifra pelo nome ao lado ou adicione diretamente do banco abaixo.</span>
+          </div>
+
+          <div class="setlist-actions">
+            <button type="submit" class="btn btn-primary btn-lg" id="btn-generate-pdf" disabled>
+              Gerar e Baixar PDF
+            </button>
+            <button type="button" class="btn btn-secondary btn-lg" id="btn-preview-pdf" disabled>
+              Abrir Prévia
+            </button>
+          </div>
+        </div>
+      </form>
+    </section>
+
+    <!-- SEÇÃO 2: BANCO DE CIFRAS -->
+    <section id="biblioteca" class="panel section-anchor" aria-labelledby="biblioteca-heading">
+      <div class="panel-header">
+        <div>
+          <span class="section-tag">ACERVO INDIVIDUAL</span>
+          <h2 id="biblioteca-heading">Banco de Cifras</h2>
+          <p class="panel-desc">Todas as cifras armazenadas individualmente por nome em ordem alfabética.</p>
+        </div>
+        <button type="button" class="btn btn-primary" id="btn-library-new-cifra">
+          + Cadastrar Cifra
+        </button>
+      </div>
+
+      <div class="library-toolbar">
+        <div class="search-field">
+          <label for="library-search" class="sr-only">Buscar cifra por nome ou artista</label>
+          <input
+            type="search"
+            id="library-search"
+            placeholder="Buscar cifra por nome, artista ou observação..."
+            autocomplete="off"
+          />
+        </div>
+        <div class="filter-group" role="group" aria-label="Filtrar por formato">
+          <button type="button" class="chip is-active" data-type-filter="">Todas</button>
+          <button type="button" class="chip" data-type-filter="text">Texto</button>
+          <button type="button" class="chip" data-type-filter="pdf">PDF</button>
+        </div>
+        <div class="key-filter-wrap">
+          <label for="library-key-filter" class="sr-only">Filtrar por tom</label>
+          <select id="library-key-filter">
+            <option value="">Todos os tons</option>
+          </select>
+        </div>
+      </div>
+
+      <div id="library-grid" class="cifra-grid" aria-live="polite"></div>
+
+      <div id="library-empty" class="empty-state" hidden>
+        <h3>Nenhuma cifra encontrada</h3>
+        <p>Cadastre uma nova cifra em texto ou envie um arquivo PDF individual para começar seu acervo.</p>
+        <button type="button" class="btn btn-primary" id="btn-empty-new-cifra">
+          + Cadastrar Primeira Cifra
+        </button>
+      </div>
+    </section>
+
+    <!-- SEÇÃO 3: SEPARAR E EXPORTAR CIFRAS (PDF OU TXT POR NOME) -->
+    <section id="separar" class="panel section-anchor" aria-labelledby="separar-heading">
+      <div class="panel-header">
+        <div>
+          <span class="section-tag">ARQUIVOS INDIVIDUAIS POR NOME</span>
+          <h2 id="separar-heading">Separar Cifras em PDF ou TXT</h2>
+          <p class="panel-desc">
+            Exporte cifras separadas individualmente por nome (em <code>.pdf</code> no padrão oficial ou <code>.txt</code>) ou divida um repertório grande em cifras individuais.
+          </p>
+        </div>
+      </div>
+
+      <div class="segmented-control segmented-3" role="tablist" aria-label="Modos de separação de cifras">
+        <button type="button" class="seg-btn is-active" data-split-tab="export" role="tab" aria-selected="true">
+          Exportar do Banco (PDF / TXT)
+        </button>
+        <button type="button" class="seg-btn" data-split-tab="text" role="tab" aria-selected="false">
+          Separar Texto / .TXT por Nome
+        </button>
+        <button type="button" class="seg-btn" data-split-tab="pdf" role="tab" aria-selected="false">
+          Dividir PDF por Páginas
+        </button>
+      </div>
+
+      <!-- TAB 1: EXPORTAR DO BANCO SEPARADAS POR NOME -->
+      <div id="split-pane-export" class="split-pane">
+        <div class="split-toolbar">
+          <div class="filter-group" role="group" aria-label="Formato de exportação">
+            <button type="button" class="chip is-active" data-export-format="pdf">Separar em PDF (.pdf)</button>
+            <button type="button" class="chip" data-export-format="txt">Separar em TXT (.txt)</button>
+          </div>
+          <div class="split-toolbar-right">
+            <button type="button" class="btn btn-ghost btn-xs" id="btn-export-select-all">Selecionar todas</button>
+            <button type="button" class="btn btn-ghost btn-xs" id="btn-export-clear">Limpar seleção</button>
+            <button type="button" class="btn btn-primary btn-sm" id="btn-export-zip" disabled>
+              Baixar Separadas (ZIP)
+            </button>
+          </div>
+        </div>
+
+        <div id="export-list" class="export-list" aria-live="polite"></div>
+        <div id="export-empty" class="empty-inline" hidden>
+          <p>Nenhuma cifra disponível para este formato.</p>
+          <span>Cadastre cifras em texto para exportar em .txt, ou qualquer cifra para exportar em .pdf.</span>
+        </div>
+      </div>
+
+      <!-- TAB 2: SEPARAR TEXTO / .TXT EM CIFRAS INDIVIDUAIS -->
+      <div id="split-pane-text" class="split-pane" hidden>
+        <div class="field-row">
+          <div class="field">
+            <label for="split-txt-file">Enviar arquivo .TXT com várias cifras (opcional)</label>
+            <input type="file" id="split-txt-file" accept=".txt,text/plain" class="file-input-plain" />
+          </div>
+          <div class="field split-hint-box">
+            <span class="field-hint">
+              Padrão reconhecido automaticamente: coloque cada música iniciando com <code>NOME DA MÚSICA - TOM</code> (ex: <code>DESPERTA - G</code>, <code>TUDO É PERDA - Db</code>).
+            </span>
+          </div>
+        </div>
+
+        <div class="field">
+          <label for="split-text-input">Ou cole o repertório completo abaixo</label>
+          <textarea
+            id="split-text-input"
+            class="mono-editor"
+            rows="9"
+            placeholder="DESPERTA - G&#10;INTRO&#10;||: Em | C | G | % :||&#10;ESTROFE “Sopra em mim...”&#10;||: Em | C | G | % :||&#10;&#10;TEU SANTO NOME - F&#10;INTRO&#10;| Bb | % | F | C |"
+          ></textarea>
+        </div>
+
+        <div class="split-actions-row">
+          <button type="button" class="btn btn-primary" id="btn-analyze-text-split">
+            Analisar e Separar por Nome
+          </button>
+          <button type="button" class="btn btn-ghost" id="btn-clear-text-split">
+            Limpar
+          </button>
+        </div>
+
+        <div id="text-split-results" class="split-results" hidden>
+          <div class="split-results-head">
+            <h3 id="text-split-count">0 cifras separadas</h3>
+            <div class="split-results-actions">
+              <button type="button" class="btn btn-primary btn-sm" id="btn-commit-text-save">
+                Salvar Todas no Banco
+              </button>
+              <button type="button" class="btn btn-secondary btn-sm" id="btn-commit-text-zip-pdf">
+                Baixar em PDF (ZIP)
+              </button>
+              <button type="button" class="btn btn-secondary btn-sm" id="btn-commit-text-zip-txt">
+                Baixar em TXT (ZIP)
+              </button>
+            </div>
+          </div>
+          <div id="text-split-cards" class="split-cards"></div>
+        </div>
+      </div>
+
+      <!-- TAB 3: DIVIDIR PDF MULTIPÁGINA POR PÁGINAS -->
+      <div id="split-pane-pdf" class="split-pane" hidden>
+        <div class="field">
+          <label for="split-pdf-file">Selecione um PDF com várias cifras juntas</label>
+          <div class="dropzone" id="split-pdf-dropzone">
+            <input type="file" id="split-pdf-file" accept="application/pdf,.pdf" class="dropzone-input" />
+            <div class="dropzone-content">
+              <strong id="split-pdf-title">Clique para selecionar ou arraste o PDF do repertório</strong>
+              <span id="split-pdf-subtitle">O sistema conta as páginas automaticamente para você recortar cada música pelo nome.</span>
+            </div>
+          </div>
+        </div>
+
+        <div id="pdf-split-builder" class="split-results" hidden>
+          <div class="split-results-head">
+            <div>
+              <h3 id="pdf-split-summary">Definir músicas por página</h3>
+              <p class="field-hint">Informe o nome, tom e o intervalo de páginas de cada cifra dentro do PDF.</p>
+            </div>
+            <button type="button" class="btn btn-secondary btn-xs" id="btn-add-pdf-range">
+              + Adicionar Música
+            </button>
+          </div>
+
+          <div id="pdf-range-rows" class="pdf-range-rows"></div>
+
+          <div class="split-actions-row">
+            <button type="button" class="btn btn-primary" id="btn-commit-pdf-save">
+              Separar e Salvar no Banco
+            </button>
+            <button type="button" class="btn btn-secondary" id="btn-commit-pdf-zip">
+              Separar e Baixar PDFs (ZIP)
+            </button>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- SEÇÃO 4: HISTÓRICO DE REPERTÓRIOS -->
+    <section id="historico" class="panel section-anchor" aria-labelledby="historico-heading">
+      <div class="panel-header">
+        <div>
+          <span class="section-tag">REUTILIZAR</span>
+          <h2 id="historico-heading">Histórico de Repertórios</h2>
+          <p class="panel-desc">Baixe novamente qualquer PDF gerado ou recarregue a ficha para editar a ordem das músicas.</p>
+        </div>
+      </div>
+
+      <div id="history-list" class="history-list" aria-live="polite"></div>
+
+      <div id="history-empty" class="empty-inline" hidden>
+        <p>Nenhum repertório gerado ainda.</p>
+        <span>Assim que você gerar o primeiro PDF na ficha acima, ele ficará salvo aqui por data.</span>
+      </div>
+    </section>
+  </main>
+
+  <footer class="site-footer">
+    <div class="container footer-inner">
+      <span><strong>CentrCifr</strong> — Banco de cifras e gerador de repertórios musicais em PDF</span>
+      <span class="footer-note">Armazenamento local SQLite • Texto e PDF combinados em um único arquivo</span>
+    </div>
+  </footer>
+
+  <!-- MODAL: CADASTRAR / EDITAR CIFRA -->
+  <div id="modal-cifra" class="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="modal-cifra-title" hidden>
+    <div class="modal-card modal-lg">
+      <div class="modal-head">
+        <h2 id="modal-cifra-title">Cadastrar Nova Cifra</h2>
+        <button type="button" class="icon-btn" data-close-modal="modal-cifra" aria-label="Fechar modal">×</button>
+      </div>
+
+      <form id="cifra-form" class="modal-body" novalidate>
+        <input type="hidden" id="cifra-id" />
+
+        <div class="segmented-control" role="tablist" aria-label="Formato da cifra">
+          <button type="button" class="seg-btn is-active" id="tab-type-text" data-cifra-type="text" role="tab" aria-selected="true">
+            Cifra em Texto
+          </button>
+          <button type="button" class="seg-btn" id="tab-type-pdf" data-cifra-type="pdf" role="tab" aria-selected="false">
+            Upload de Arquivo PDF
+          </button>
+        </div>
+
+        <div class="field-row">
+          <div class="field">
+            <label for="cifra-name">Nome da música <span class="req">*</span></label>
+            <input
+              type="text"
+              id="cifra-name"
+              name="name"
+              required
+              maxlength="120"
+              placeholder="Ex: Asa Branca"
+              autocomplete="off"
+            />
+          </div>
+          <div class="field">
+            <label for="cifra-artist">Artista / Ministério</label>
+            <input
+              type="text"
+              id="cifra-artist"
+              name="artist"
+              maxlength="100"
+              placeholder="Ex: Luiz Gonzaga"
+              autocomplete="off"
+            />
+          </div>
+        </div>
+
+        <div class="field-row field-row-3">
+          <div class="field">
+            <label for="cifra-key">Tom</label>
+            <select id="cifra-key" name="musical_key">
+              <option value="">Não informado</option>
+            </select>
+          </div>
+          <div class="field">
+            <label for="cifra-bpm">BPM (opcional)</label>
+            <input
+              type="number"
+              id="cifra-bpm"
+              name="bpm"
+              min="30"
+              max="300"
+              step="1"
+              placeholder="Ex: 76"
+            />
+          </div>
+          <div class="field">
+            <label for="cifra-notes">Observação de palco</label>
+            <input
+              type="text"
+              id="cifra-notes"
+              name="notes"
+              maxlength="300"
+              placeholder="Ex: Capo 2ª casa"
+            />
+          </div>
+        </div>
+
+        <!-- Modo Texto -->
+        <div id="pane-text" class="field">
+          <div class="editor-label-row">
+            <label for="cifra-content">Conteúdo da cifra (Padrão CentrCifr ou cifra tradicional) <span class="req">*</span></label>
+            <button type="button" class="btn btn-ghost btn-xs" id="btn-insert-template">Inserir Modelo Padrão</button>
+          </div>
+          <div class="chart-toolbar" role="toolbar" aria-label="Atalhos do padrão CentrCifr">
+            <button type="button" class="tb-chip hl-cyan" data-snippet="INTRO&#10;||: Em | C | G | % :||&#10;&#10;">INTRO</button>
+            <button type="button" class="tb-chip hl-green" data-snippet="ESTROFE “...”&#10;||: Em | C | G | % :||&#10;&#10;">ESTROFE</button>
+            <button type="button" class="tb-chip hl-green" data-snippet="PRÉ-REFRÃO “...”&#10;||: Gm | Bb | F | C :||&#10;&#10;">PRÉ-REFRÃO</button>
+            <button type="button" class="tb-chip hl-yellow" data-snippet="REFRÃO “...”&#10;||: Em | C | G | D :||&#10;&#10;">REFRÃO</button>
+            <button type="button" class="tb-chip hl-cyan" data-snippet="PONTE “...”&#10;||: D/F# - G | A - D :||&#10;&#10;">PONTE</button>
+            <button type="button" class="tb-chip hl-cyan" data-snippet="INSTRUMENTAL&#10;| Em | % | % | % |&#10;&#10;">INSTRUMENTAL</button>
+            <button type="button" class="tb-chip hl-cyan" data-snippet="SOLO&#10;||: Em | C | G | D :||&#10;&#10;">SOLO</button>
+            <button type="button" class="tb-chip" data-snippet="||:  |  |  |  :||">||: :||</button>
+            <button type="button" class="tb-chip tb-red" data-snippet="(+ BAT) ">(+ BAT)</button>
+            <button type="button" class="tb-chip tb-red" data-snippet="pausa">pausa</button>
+            <button type="button" class="tb-chip tb-blue" data-snippet="1 2 3 4">1 2 3 4</button>
+          </div>
+          <textarea
+            id="cifra-content"
+            name="content"
+            class="mono-editor"
+            rows="12"
+            maxlength="60000"
+            spellcheck="false"
+            placeholder="INTRO&#10;||: Em | C | G | % :||&#10;&#10;ESTROFE “Sopra em mim...”&#10;||: Em | C | G | % :||&#10;&#10;REFRÃO “Desperta...”&#10;||: Em | C | G | D :||"
+          ></textarea>
+          <p class="field-hint">
+            Padrão aprendido: seções ganham marca-texto automático (ciano/verde/amarelo), <code>(GUIT)</code>/<code>(+ BAT)</code>/<code>pausa</code> ficam em vermelho, deixas <code>“...”</code> em verde, compassos <code>| ... |</code> sublinhados com <code>|: :|</code> em laranja e contagens <code>1 2 3 4</code> em azul.
+          </p>
+        </div>
+
+        <!-- Modo PDF -->
+        <div id="pane-pdf" class="field" hidden>
+          <label for="cifra-pdf-file">Arquivo PDF da cifra <span class="req">*</span></label>
+          <div class="dropzone" id="pdf-dropzone">
+            <input type="file" id="cifra-pdf-file" name="pdf_file" accept="application/pdf,.pdf" class="dropzone-input" />
+            <div class="dropzone-content">
+              <strong id="dropzone-title">Clique para selecionar ou arraste um PDF aqui</strong>
+              <span id="dropzone-subtitle">Apenas arquivos .pdf (até 10 MB). Todas as páginas serão mantidas no repertório final.</span>
+            </div>
+          </div>
+          <p class="field-hint" id="existing-pdf-hint" hidden></p>
+        </div>
+
+        <div class="modal-foot">
+          <button type="button" class="btn btn-ghost" data-close-modal="modal-cifra">Cancelar</button>
+          <button type="submit" class="btn btn-primary" id="btn-save-cifra">Salvar Cifra</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- MODAL: VISUALIZAR CIFRA -->
+  <div id="modal-view" class="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="view-title" hidden>
+    <div class="modal-card modal-lg">
+      <div class="modal-head">
+        <div>
+          <h2 id="view-title">Visualizar Cifra</h2>
+          <p class="modal-sub" id="view-meta"></p>
+        </div>
+        <button type="button" class="icon-btn" data-close-modal="modal-view" aria-label="Fechar visualização">×</button>
+      </div>
+      <div class="modal-body">
+        <p class="view-notes" id="view-notes" hidden></p>
+        <div id="view-text-body" class="cifra-sheet" hidden></div>
+        <div id="view-pdf-body" class="pdf-info-box" hidden>
+          <p id="view-pdf-summary"></p>
+          <div class="pdf-info-actions">
+            <a id="view-pdf-open" class="btn btn-primary" target="_blank" rel="noopener noreferrer">Abrir PDF em Nova Aba</a>
+            <a id="view-pdf-download" class="btn btn-secondary">Baixar PDF Original</a>
+          </div>
+        </div>
+      </div>
+      <div class="modal-foot">
+        <button type="button" class="btn btn-secondary" id="btn-view-add-rep">+ Adicionar ao Repertório</button>
+        <button type="button" class="btn btn-ghost" id="btn-view-download-txt">Baixar TXT</button>
+        <button type="button" class="btn btn-ghost" id="btn-view-download-pdf">Baixar PDF</button>
+        <button type="button" class="btn btn-primary" id="btn-view-edit">Editar</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- MODAL: CONFIRMAR EXCLUSÃO -->
+  <div id="modal-confirm" class="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="confirm-title" hidden>
+    <div class="modal-card modal-sm">
+      <div class="modal-head">
+        <h2 id="confirm-title">Confirmar exclusão</h2>
+        <button type="button" class="icon-btn" data-close-modal="modal-confirm" aria-label="Fechar confirmação">×</button>
+      </div>
+      <div class="modal-body">
+        <p id="confirm-message"></p>
+      </div>
+      <div class="modal-foot">
+        <button type="button" class="btn btn-ghost" data-close-modal="modal-confirm">Cancelar</button>
+        <button type="button" class="btn btn-danger" id="btn-confirm-ok">Excluir</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- TOASTS -->
+  <div id="toast-region" class="toast-region" aria-live="polite" aria-atomic="true"></div>
+
+  <script src="./app.js" defer></script>
+</body>
+</html>

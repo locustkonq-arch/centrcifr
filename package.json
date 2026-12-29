@@ -1,0 +1,14 @@
+{
+  "name": "centrcifr",
+  "version": "1.0.0",
+  "description": "CentrCifr — Banco de cifras individuais (texto e PDF) e gerador de repertórios musicais em PDF único por data",
+  "private": true,
+  "engines": {
+    "node": ">=22.5.0"
+  },
+  "scripts": {
+    "build": "npm install --prefix backend",
+    "start": "npm start --prefix backend",
+    "check": "npm run check --prefix backend"
+  }
+}

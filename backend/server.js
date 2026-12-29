@@ -8,6 +8,7 @@ const multer = require('multer');
 const { rateLimit } = require('express-rate-limit');
 
 const db = require('./database');
+const auth = require('./auth');
 const { splitRepertoireText, formatCifraAsTxt } = require('./chartParser');
 const { createZipBuffer } = require('./zipBuilder');
 const {
@@ -92,6 +93,54 @@ const writeLimiter = rateLimit({
     error: 'Muitas requisições em sequência. Aguarde alguns minutos e tente novamente.',
   },
 });
+
+// Rate limiter rigoroso para tentativas de login / setup (proteção contra força bruta)
+const authLimiter = rateLimit({
+  windowMs: 15 * 60 * 1000,
+  max: 12,
+  standardHeaders: 'draft-7',
+  legacyHeaders: false,
+  message: {
+    error: 'Muitas tentativas de acesso. Aguarde 15 minutos e tente novamente.',
+  },
+});
+
+// Middleware de autenticação obrigatória por Bearer Token assinado (HMAC-SHA256 + timingSafeEqual)
+async function requireAuth(req, res, next) {
+  try {
+    const header = req.headers.authorization || '';
+    const match = /^Bearer\s+(.+)$/i.exec(header.trim());
+    if (!match) {
+      return res.status(401).json({ error: 'Autenticação necessária para acessar o CentrCifr.' });
+    }
+
+    const session = auth.verifySessionToken(match[1]);
+    if (!session) {
+      return res.status(401).json({ error: 'Sessão inválida ou expirada. Faça login novamente.' });
+    }
+
+    const dbUser = await db.getUserById(session.id);
+    if (!dbUser) {
+      return res.status(401).json({ error: 'Usuário não encontrado. Faça login novamente.' });
+    }
+
+    req.user = dbUser;
+    return next();
+  } catch (err) {
+    return next(err);
+  }
+}
+
+function requireAdmin(req, res, next) {
+  if (!req.user || req.user.role !== 'admin') {
+    return res.status(403).json({ error: 'Apenas administradores podem realizar esta ação.' });
+  }
+  return next();
+}
+
+function isValidUsername(value) {
+  return typeof value === 'string' && /^[a-z0-9._-]{3,32}$/.test(value.trim().toLowerCase());
+}
 
 // Upload em memória com limites estritos para PDFs individuais e textos grandes
 const upload = multer({
@@ -233,18 +282,217 @@ function handleCifraUpload(req, res, next) {
 }
 
 // ============================================================================
-// ROTAS DA API
+// ROTAS PÚBLICAS (SAÚDE E AUTENTICAÇÃO)
 // ============================================================================
 
 app.get('/api/health', async (_req, res, next) => {
   try {
-    const stats = await db.getStats();
+    await db.initDb();
     return res.json({
       ok: true,
       service: 'CentrCifr API',
       database: db.isPostgres ? 'postgresql' : 'sqlite',
-      stats,
+      auth_required: true,
     });
+  } catch (err) {
+    return next(err);
+  }
+});
+
+// Informa ao front se já existe pelo menos 1 usuário cadastrado (sem expor dados privados)
+app.get('/api/auth/status', async (_req, res, next) => {
+  try {
+    const totalUsers = await db.countUsers();
+    return res.json({ initialized: totalUsers > 0 });
+  } catch (err) {
+    return next(err);
+  }
+});
+
+// Setup único do primeiro administrador (fecha permanentemente após o 1º cadastro)
+app.post('/api/auth/setup', authLimiter, async (req, res, next) => {
+  try {
+    const totalUsers = await db.countUsers();
+    if (totalUsers > 0) {
+      return res.status(403).json({
+        error: 'O acesso inicial já foi configurado. Faça login com suas credenciais.',
+      });
+    }
+
+    const body = req.body || {};
+    const username = typeof body.username === 'string' ? body.username.trim().toLowerCase() : '';
+    const displayName = typeof body.display_name === 'string' ? body.display_name.trim().slice(0, 60) : '';
+    const password = typeof body.password === 'string' ? body.password : '';
+
+    if (!isValidUsername(username)) {
+      return res.status(400).json({
+        error: 'Usuário inválido (use 3 a 32 caracteres: letras minúsculas, números, ponto, traço ou sublinhado).',
+      });
+    }
+    if (password.length < 8 || password.length > 128) {
+      return res.status(400).json({
+        error: 'A senha deve ter entre 8 e 128 caracteres.',
+      });
+    }
+
+    const created = await db.createUser({
+      username,
+      display_name: displayName || username,
+      password_hash: auth.hashPassword(password),
+      role: 'admin',
+    });
+
+    const session = auth.issueSessionToken(created, { remember: true });
+    return res.status(201).json({
+      token: session.token,
+      expiresAt: session.expiresAt,
+      user: created,
+    });
+  } catch (err) {
+    return next(err);
+  }
+});
+
+app.post('/api/auth/login', authLimiter, async (req, res, next) => {
+  try {
+    const body = req.body || {};
+    const username = typeof body.username === 'string' ? body.username.trim().toLowerCase() : '';
+    const password = typeof body.password === 'string' ? body.password : '';
+    const remember = Boolean(body.remember);
+
+    if (!username || !password) {
+      return res.status(400).json({ error: 'Informe usuário e senha.' });
+    }
+
+    const user = await db.getUserByUsername(username);
+    if (!user || !auth.verifyPassword(password, user.password_hash)) {
+      return res.status(401).json({ error: 'Usuário ou senha incorretos.' });
+    }
+
+    const safeUser = {
+      id: user.id,
+      username: user.username,
+      display_name: user.display_name,
+      role: user.role,
+      created_at: user.created_at,
+    };
+
+    const session = auth.issueSessionToken(safeUser, { remember });
+    return res.json({
+      token: session.token,
+      expiresAt: session.expiresAt,
+      user: safeUser,
+    });
+  } catch (err) {
+    return next(err);
+  }
+});
+
+// ============================================================================
+// BARREIRA DE AUTENTICAÇÃO — TODAS AS ROTAS ABAIXO EXIGEM LOGIN VÁLIDO
+// ============================================================================
+app.use('/api', requireAuth);
+
+app.get('/api/auth/me', (req, res) => {
+  return res.json({ user: req.user });
+});
+
+app.post('/api/auth/password', writeLimiter, async (req, res, next) => {
+  try {
+    const body = req.body || {};
+    const currentPassword = typeof body.current_password === 'string' ? body.current_password : '';
+    const newPassword = typeof body.new_password === 'string' ? body.new_password : '';
+
+    if (newPassword.length < 8 || newPassword.length > 128) {
+      return res.status(400).json({ error: 'A nova senha deve ter entre 8 e 128 caracteres.' });
+    }
+
+    const fullUser = await db.getUserByUsername(req.user.username);
+    if (!fullUser || !auth.verifyPassword(currentPassword, fullUser.password_hash)) {
+      return res.status(401).json({ error: 'A senha atual está incorreta.' });
+    }
+
+    await db.updateUserPassword(req.user.id, auth.hashPassword(newPassword));
+    return res.json({ ok: true });
+  } catch (err) {
+    return next(err);
+  }
+});
+
+app.get('/api/auth/users', requireAdmin, async (_req, res, next) => {
+  try {
+    const users = await db.listUsers();
+    return res.json({ users });
+  } catch (err) {
+    return next(err);
+  }
+});
+
+app.post('/api/auth/users', requireAdmin, writeLimiter, async (req, res, next) => {
+  try {
+    const body = req.body || {};
+    const username = typeof body.username === 'string' ? body.username.trim().toLowerCase() : '';
+    const displayName = typeof body.display_name === 'string' ? body.display_name.trim().slice(0, 60) : '';
+    const password = typeof body.password === 'string' ? body.password : '';
+    const role = body.role === 'admin' ? 'admin' : 'member';
+
+    if (!isValidUsername(username)) {
+      return res.status(400).json({
+        error: 'Usuário inválido (3 a 32 caracteres: letras minúsculas, números, ponto, traço ou sublinhado).',
+      });
+    }
+    if (password.length < 8 || password.length > 128) {
+      return res.status(400).json({ error: 'A senha deve ter entre 8 e 128 caracteres.' });
+    }
+
+    const existing = await db.getUserByUsername(username);
+    if (existing) {
+      return res.status(409).json({ error: `O usuário "${username}" já existe.` });
+    }
+
+    const created = await db.createUser({
+      username,
+      display_name: displayName || username,
+      password_hash: auth.hashPassword(password),
+      role,
+    });
+    return res.status(201).json({ user: created });
+  } catch (err) {
+    return next(err);
+  }
+});
+
+app.delete('/api/auth/users/:id', requireAdmin, writeLimiter, async (req, res, next) => {
+  try {
+    const id = parsePositiveInt(req.params.id);
+    if (!id) return res.status(400).json({ error: 'ID de usuário inválido.' });
+    if (id === req.user.id) {
+      return res.status(400).json({ error: 'Você não pode excluir seu próprio usuário logado.' });
+    }
+    const deleted = await db.deleteUser(id);
+    if (!deleted) return res.status(404).json({ error: 'Usuário não encontrado.' });
+    return res.json({ ok: true });
+  } catch (err) {
+    return next(err);
+  }
+});
+
+// Pré-visualização de PDF de uma cifra em edição antes mesmo de salvar
+app.post('/api/cifras/preview-pdf', writeLimiter, handleCifraUpload, async (req, res, next) => {
+  try {
+    const validation = validateCifraFields({
+      ...(req.body || {}),
+      type: 'text',
+    });
+    if (validation.error) {
+      return res.status(400).json({ error: validation.error });
+    }
+    const pdfBuffer = await generateSingleCifraPdf(validation.data);
+    const filename = `${slugifyFilename(validation.data.name)}.pdf`;
+    res.setHeader('Content-Type', 'application/pdf');
+    res.setHeader('Content-Disposition', `inline; filename="${filename}"`);
+    res.setHeader('Cache-Control', 'no-store');
+    return res.send(pdfBuffer);
   } catch (err) {
     return next(err);
   }

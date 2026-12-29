@@ -1,6 +1,7 @@
 const fs = require('node:fs');
 const path = require('node:path');
 const { Pool } = require('pg');
+const { hashPassword } = require('./auth');
 
 const ALLOWED_KEYS = new Set([
   '',
@@ -237,6 +238,17 @@ async function initPostgres() {
       value TEXT NOT NULL
     );
 
+    CREATE TABLE IF NOT EXISTS users (
+      id SERIAL PRIMARY KEY,
+      username TEXT NOT NULL UNIQUE,
+      display_name TEXT NOT NULL DEFAULT '',
+      password_hash TEXT NOT NULL,
+      role TEXT NOT NULL DEFAULT 'member' CHECK (role IN ('admin', 'member')),
+      created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+    );
+
+    CREATE INDEX IF NOT EXISTS idx_users_username ON users(username);
+
     CREATE TABLE IF NOT EXISTS cifras (
       id SERIAL PRIMARY KEY,
       name TEXT NOT NULL,
@@ -298,6 +310,25 @@ async function initPostgres() {
       ['seeded_v2', '1']
     );
   }
+
+  // Bootstrap automático de admin via variáveis de ambiente (AUTH_USERNAME + AUTH_PASSWORD)
+  await syncEnvAdminUserPostgres(pool);
+}
+
+async function syncEnvAdminUserPostgres(pool) {
+  const envUser = (process.env.AUTH_USERNAME || '').trim().toLowerCase();
+  const envPass = process.env.AUTH_PASSWORD || '';
+  if (!envUser || envPass.length < 6) return;
+
+  const existing = await pool.query('SELECT id FROM users WHERE username = $1', [envUser]);
+  if (existing.rowCount === 0) {
+    await pool.query(
+      `INSERT INTO users (username, display_name, password_hash, role)
+      VALUES ($1, $2, $3, 'admin')
+      ON CONFLICT (username) DO NOTHING`,
+      [envUser, process.env.AUTH_DISPLAY_NAME || envUser, hashPassword(envPass)]
+    );
+  }
 }
 
 function initSqlite() {
@@ -307,6 +338,17 @@ function initSqlite() {
       key TEXT PRIMARY KEY,
       value TEXT NOT NULL
     );
+
+    CREATE TABLE IF NOT EXISTS users (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      username TEXT NOT NULL UNIQUE,
+      display_name TEXT NOT NULL DEFAULT '',
+      password_hash TEXT NOT NULL,
+      role TEXT NOT NULL DEFAULT 'member' CHECK(role IN ('admin', 'member')),
+      created_at TEXT NOT NULL DEFAULT (datetime('now'))
+    );
+
+    CREATE INDEX IF NOT EXISTS idx_users_username ON users(username);
 
     CREATE TABLE IF NOT EXISTS cifras (
       id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -364,6 +406,19 @@ function initSqlite() {
       }
     }
     db.prepare('INSERT OR REPLACE INTO app_meta (key, value) VALUES (?, ?)').run('seeded_v2', '1');
+  }
+
+  // Bootstrap automático de admin via variáveis de ambiente (AUTH_USERNAME + AUTH_PASSWORD)
+  const envUser = (process.env.AUTH_USERNAME || '').trim().toLowerCase();
+  const envPass = process.env.AUTH_PASSWORD || '';
+  if (envUser && envPass.length >= 6) {
+    const existing = db.prepare('SELECT id FROM users WHERE username = ?').get(envUser);
+    if (!existing) {
+      db.prepare(
+        `INSERT INTO users (username, display_name, password_hash, role)
+        VALUES (?, ?, ?, 'admin')`
+      ).run(envUser, process.env.AUTH_DISPLAY_NAME || envUser, hashPassword(envPass));
+    }
   }
 }
 
@@ -909,6 +964,117 @@ async function getStats() {
   };
 }
 
+// ============================================================================
+// OPERAÇÕES DE USUÁRIOS / AUTENTICAÇÃO
+// ============================================================================
+
+async function countUsers() {
+  await initDb();
+  if (isPostgres) {
+    const res = await buildPgPool().query('SELECT COUNT(*)::int AS total FROM users');
+    return res.rows[0].total || 0;
+  }
+  const row = getSqliteDb().prepare('SELECT COUNT(*) AS total FROM users').get();
+  return row ? row.total : 0;
+}
+
+async function getUserByUsername(username) {
+  await initDb();
+  const norm = String(username || '').trim().toLowerCase();
+  if (!norm) return null;
+
+  if (isPostgres) {
+    const res = await buildPgPool().query(
+      'SELECT id, username, display_name, password_hash, role, created_at FROM users WHERE username = $1',
+      [norm]
+    );
+    return res.rows[0] || null;
+  }
+  return (
+    getSqliteDb()
+      .prepare('SELECT id, username, display_name, password_hash, role, created_at FROM users WHERE username = ?')
+      .get(norm) || null
+  );
+}
+
+async function getUserById(id) {
+  await initDb();
+  if (isPostgres) {
+    const res = await buildPgPool().query(
+      'SELECT id, username, display_name, role, created_at FROM users WHERE id = $1',
+      [Number(id)]
+    );
+    return res.rows[0] || null;
+  }
+  return (
+    getSqliteDb()
+      .prepare('SELECT id, username, display_name, role, created_at FROM users WHERE id = ?')
+      .get(Number(id)) || null
+  );
+}
+
+async function listUsers() {
+  await initDb();
+  if (isPostgres) {
+    const res = await buildPgPool().query(
+      'SELECT id, username, display_name, role, created_at FROM users ORDER BY id ASC'
+    );
+    return res.rows;
+  }
+  return getSqliteDb()
+    .prepare('SELECT id, username, display_name, role, created_at FROM users ORDER BY id ASC')
+    .all();
+}
+
+async function createUser({ username, display_name = '', password_hash, role = 'member' }) {
+  await initDb();
+  const norm = String(username || '').trim().toLowerCase();
+  const safeRole = role === 'admin' ? 'admin' : 'member';
+
+  if (isPostgres) {
+    const res = await buildPgPool().query(
+      `INSERT INTO users (username, display_name, password_hash, role)
+      VALUES ($1, $2, $3, $4)
+      RETURNING id, username, display_name, role, created_at`,
+      [norm, display_name.trim() || norm, password_hash, safeRole]
+    );
+    return res.rows[0];
+  }
+
+  const result = getSqliteDb()
+    .prepare(
+      `INSERT INTO users (username, display_name, password_hash, role)
+      VALUES (?, ?, ?, ?)`
+    )
+    .run(norm, display_name.trim() || norm, password_hash, safeRole);
+  return getUserById(Number(result.lastInsertRowid));
+}
+
+async function updateUserPassword(id, newPasswordHash) {
+  await initDb();
+  if (isPostgres) {
+    const res = await buildPgPool().query('UPDATE users SET password_hash = $1 WHERE id = $2', [
+      newPasswordHash,
+      Number(id),
+    ]);
+    return res.rowCount > 0;
+  }
+  const res = getSqliteDb()
+    .prepare('UPDATE users SET password_hash = ? WHERE id = ?')
+    .run(newPasswordHash, Number(id));
+  return res.changes > 0;
+}
+
+async function deleteUser(id) {
+  await initDb();
+  if (isPostgres) {
+    const res = await buildPgPool().query('DELETE FROM users WHERE id = $1', [Number(id)]);
+    return res.rowCount > 0;
+  }
+  const res = getSqliteDb().prepare('DELETE FROM users WHERE id = ?').run(Number(id));
+  return res.changes > 0;
+}
+
 module.exports = {
   ALLOWED_KEYS,
   isPostgres,
@@ -926,4 +1092,11 @@ module.exports = {
   getRepertorioById,
   deleteRepertorio,
   getStats,
+  countUsers,
+  getUserByUsername,
+  getUserById,
+  listUsers,
+  createUser,
+  updateUserPassword,
+  deleteUser,
 };

@@ -1,0 +1,365 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Estúdio de Cifras — CentrCifr</title>
+  <meta name="description" content="Editor completo para criar, formatar, transpor e pré-visualizar cifras no padrão oficial CentrCifr." />
+  <meta name="robots" content="noindex, nofollow" />
+
+  <meta name="theme-color" content="#09090b" />
+  <link rel="icon" type="image/png" sizes="64x64" href="./favicon.png?v=2" />
+  <link rel="icon" type="image/png" sizes="150x150" href="./logo.png?v=2" />
+  <link rel="shortcut icon" type="image/png" href="./favicon.png?v=2" />
+  <link rel="apple-touch-icon" href="./logo.png?v=2" />
+
+  <link rel="preconnect" href="https://api.fontshare.com" crossorigin />
+  <link rel="preconnect" href="https://cdn.fontshare.com" crossorigin />
+  <link href="https://api.fontshare.com/v2/css?f[]=ranade@300,400,500,700&display=swap" rel="stylesheet" />
+
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;600;700&family=Manrope:wght@400;500;600;700&display=swap" rel="stylesheet" />
+
+  <link rel="stylesheet" href="./styles.css" />
+</head>
+<body>
+  <!-- VÍDEO FIXO DE FUNDO -->
+  <div class="bg-stage" aria-hidden="true">
+    <video id="bg-video" class="bg-video" autoplay muted loop playsinline preload="auto">
+      <source src="./bg-video.mp4" type="video/mp4" />
+    </video>
+    <div class="bg-scrim"></div>
+    <div class="bg-glow bg-glow-top"></div>
+    <div class="bg-glow bg-glow-bottom"></div>
+  </div>
+
+  <!-- VERIFICANDO AUTENTICAÇÃO -->
+  <div id="studio-loading" class="auth-gate">
+    <div class="auth-card">
+      <div class="auth-brand">
+        <img src="./logo.png" alt="Logo CentrCifr" width="44" height="44" class="brand-logo" />
+        <span class="brand-name">Centr<span class="brand-name-accent">Cifr</span></span>
+      </div>
+      <p class="auth-subtitle">Verificando acesso autorizado...</p>
+    </div>
+  </div>
+
+  <!-- ESTÚDIO DEDICADO DE NOVA / EDITAR CIFRA -->
+  <div id="studio-shell" hidden>
+    <header class="site-header" id="site-header">
+      <div class="scroll-progress" id="scroll-progress" aria-hidden="true"></div>
+      <div class="container studio-container header-inner">
+        <div class="studio-header-left">
+          <a href="./index.html" class="btn btn-ghost btn-sm" id="btn-back-home">
+            ← Voltar ao Acervo
+          </a>
+          <a href="./index.html" class="brand" aria-label="CentrCifr — Início">
+            <span class="brand-mark">
+              <img src="./logo.png" alt="Logo CentrCifr" class="brand-logo" width="32" height="32" />
+            </span>
+            <span class="brand-name">Centr<span class="brand-name-accent">Cifr</span></span>
+          </a>
+        </div>
+
+        <div class="studio-header-right">
+          <span class="draft-pill" id="draft-status" aria-live="polite">Pronto</span>
+          <button type="button" class="btn btn-secondary btn-sm" id="btn-test-pdf">
+            Pré-visualizar PDF
+          </button>
+          <button type="button" class="btn btn-primary btn-sm" id="btn-studio-save-top">
+            Salvar Cifra
+          </button>
+        </div>
+      </div>
+    </header>
+
+    <main class="container studio-container studio-main">
+      <!-- Cabeçalho da página dedicada -->
+      <section class="panel studio-intro reveal-item">
+        <div class="studio-intro-head">
+          <div>
+            <h1 id="studio-heading">Cadastrar Nova <span class="kw-accent">Cifra</span></h1>
+            <p class="panel-desc" id="studio-desc">
+              Escreva com ferramentas musicais completas, transponha acordes automaticamente e acompanhe a folha final ao vivo no padrão CentrCifr.
+            </p>
+          </div>
+          <div class="segmented-control studio-mode-switch" role="tablist" aria-label="Formato da cifra">
+            <button type="button" class="seg-btn is-active" id="studio-tab-text" role="tab" aria-selected="true">
+              Editor em Texto
+            </button>
+            <button type="button" class="seg-btn" id="studio-tab-pdf" role="tab" aria-selected="false">
+              Upload de PDF
+            </button>
+          </div>
+        </div>
+
+        <!-- Metadados da cifra -->
+        <form id="studio-form" class="studio-meta-form" novalidate>
+          <input type="hidden" id="studio-cifra-id" />
+
+          <div class="studio-meta-grid">
+            <div class="field">
+              <label for="st-name">Nome da música <span class="req">*</span></label>
+              <input
+                type="text"
+                id="st-name"
+                name="name"
+                required
+                maxlength="120"
+                placeholder="Ex: Bondade de Deus"
+                autocomplete="off"
+              />
+            </div>
+            <div class="field">
+              <label for="st-artist">Artista / Ministério</label>
+              <input
+                type="text"
+                id="st-artist"
+                name="artist"
+                maxlength="100"
+                placeholder="Ex: Isaías Saad / Ministério"
+                autocomplete="off"
+              />
+            </div>
+            <div class="field">
+              <label for="st-key">Tom</label>
+              <select id="st-key" name="musical_key">
+                <option value="">Não informado</option>
+              </select>
+            </div>
+            <div class="field">
+              <label for="st-bpm">BPM</label>
+              <input
+                type="number"
+                id="st-bpm"
+                name="bpm"
+                min="30"
+                max="300"
+                step="1"
+                placeholder="Ex: 74"
+              />
+            </div>
+            <div class="field studio-meta-notes">
+              <label for="st-notes">Observações de palco</label>
+              <input
+                type="text"
+                id="st-notes"
+                name="notes"
+                maxlength="300"
+                placeholder="Ex: Capo 2ª casa, entrada só no piano..."
+              />
+            </div>
+          </div>
+
+          <!-- PANE 1: ESTÚDIO COMPLETO DE EDIÇÃO DE TEXTO + PRÉVIA AO VIVO -->
+          <div id="studio-pane-text" class="studio-workspace-wrap">
+            <!-- Barra de Ferramentas Profissional -->
+            <div class="studio-toolbar-deck">
+              <!-- Linha 1: Ações de texto + Transpositor + Localizar -->
+              <div class="studio-tb-row">
+                <div class="studio-tb-group" aria-label="Ações de edição">
+                  <button type="button" class="tb-btn" id="btn-undo" title="Desfazer (Ctrl+Z)">↶ Desfazer</button>
+                  <button type="button" class="tb-btn" id="btn-redo" title="Refazer (Ctrl+Y)">↷ Refazer</button>
+                  <button type="button" class="tb-btn" id="btn-dup-line" title="Duplicar linha atual (Ctrl+D)">⧉ Duplicar Linha</button>
+                  <button type="button" class="tb-btn" id="btn-wrap-quote" title="Colocar seleção entre aspas de deixa “...”">“Deixa”</button>
+                  <button type="button" class="tb-btn tb-btn-accent" id="btn-auto-format" title="Limpa espaços, padroniza barras | e aspas “...”">✦ Padronizar</button>
+                </div>
+
+                <div class="studio-tb-group transpose-box" aria-label="Transpositor automático de tom">
+                  <span class="tb-label">Transpor:</span>
+                  <button type="button" class="tb-btn" id="btn-transpose-down" title="Descer 1 semitom (-1)">-1</button>
+                  <span class="transpose-key-pill" id="transpose-key-label">—</span>
+                  <button type="button" class="tb-btn" id="btn-transpose-up" title="Subir 1 semitom (+1)">+1</button>
+                </div>
+
+                <div class="studio-tb-group" aria-label="Arquivos e modelo">
+                  <button type="button" class="tb-btn" id="btn-toggle-find" title="Localizar e substituir texto/acordes">⌕ Substituir</button>
+                  <label class="tb-btn" for="st-import-txt" title="Importar arquivo .txt para o editor">
+                    ↑ Importar .TXT
+                    <input type="file" id="st-import-txt" accept=".txt,text/plain" hidden />
+                  </label>
+                  <button type="button" class="tb-btn" id="btn-st-template">★ Modelo</button>
+                  <button type="button" class="tb-btn tb-btn-danger" id="btn-st-clear">Limpar</button>
+                </div>
+              </div>
+
+              <!-- Painel retrátil de Localizar & Substituir -->
+              <div id="find-replace-bar" class="find-replace-bar" hidden>
+                <input type="text" id="find-input" placeholder="Localizar (ex: Em ou G)..." autocomplete="off" />
+                <input type="text" id="replace-input" placeholder="Substituir por (ex: Em7)..." autocomplete="off" />
+                <button type="button" class="btn btn-secondary btn-xs" id="btn-replace-one">Substituir 1</button>
+                <button type="button" class="btn btn-primary btn-xs" id="btn-replace-all">Substituir Tudo</button>
+                <button type="button" class="icon-btn" id="btn-close-find" aria-label="Fechar localizar">×</button>
+              </div>
+
+              <!-- Linha 2: Seções com cores reais do padrão CentrCifr -->
+              <div class="studio-tb-row">
+                <span class="tb-label">Seções:</span>
+                <div class="chart-toolbar" role="toolbar" aria-label="Inserir seções">
+                  <button type="button" class="tb-chip hl-cyan" data-snippet="INTRO&#10;||: Em | C | G | % :||&#10;&#10;">INTRO</button>
+                  <button type="button" class="tb-chip hl-green" data-snippet="ESTROFE “...”&#10;||: Em | C | G | % :||&#10;&#10;">ESTROFE</button>
+                  <button type="button" class="tb-chip hl-green" data-snippet="PRÉ-REFRÃO “...”&#10;||: Gm | Bb | F | C :||&#10;&#10;">PRÉ-REFRÃO</button>
+                  <button type="button" class="tb-chip hl-yellow" data-snippet="REFRÃO “...”&#10;||: Em | C | G | D :||&#10;&#10;">REFRÃO</button>
+                  <button type="button" class="tb-chip hl-yellow" data-snippet="REFRÃO 2x “...”&#10;||: Em | C | G | D :||&#10;&#10;">REFRÃO 2x</button>
+                  <button type="button" class="tb-chip hl-cyan" data-snippet="PONTE “...”&#10;||: D/F# - G | A - D :||&#10;&#10;">PONTE</button>
+                  <button type="button" class="tb-chip hl-cyan" data-snippet="INSTRUMENTAL&#10;| Em | % | % | % |&#10;&#10;">INSTRUMENTAL</button>
+                  <button type="button" class="tb-chip hl-cyan" data-snippet="SOLO&#10;||: Em | C | G | D :||&#10;&#10;">SOLO</button>
+                  <button type="button" class="tb-chip hl-cyan" data-snippet="FINAL&#10;| G | C | G |&#10;">FINAL</button>
+                </div>
+              </div>
+
+              <!-- Linha 3: Compassos, Indicações de Banda e Tempos -->
+              <div class="studio-tb-row">
+                <span class="tb-label">Compassos & Banda:</span>
+                <div class="chart-toolbar" role="toolbar" aria-label="Inserir compassos e dinâmicas">
+                  <button type="button" class="tb-chip" data-snippet="|  |  |  |  |">| 4 compassos |</button>
+                  <button type="button" class="tb-chip tb-orange" data-snippet="||:  |  |  |  :||">||: ritornelo :||</button>
+                  <button type="button" class="tb-chip" data-snippet="| % ">| %</button>
+                  <button type="button" class="tb-chip" data-snippet=" - ">-</button>
+                  <button type="button" class="tb-chip tb-red" data-snippet="(GUIT) ">(GUIT)</button>
+                  <button type="button" class="tb-chip tb-red" data-snippet="(TECL) ">(TECL)</button>
+                  <button type="button" class="tb-chip tb-red" data-snippet="(VIOLÃO) ">(VIOLÃO)</button>
+                  <button type="button" class="tb-chip tb-red" data-snippet="(BAIXO) ">(BAIXO)</button>
+                  <button type="button" class="tb-chip tb-red" data-snippet="(+ BAT) ">(+ BAT)</button>
+                  <button type="button" class="tb-chip tb-red" data-snippet="(TODOS) ">(TODOS)</button>
+                  <button type="button" class="tb-chip tb-red" data-snippet="  pausa ">pausa</button>
+                  <button type="button" class="tb-chip tb-blue" data-snippet="      1 2">1 2</button>
+                  <button type="button" class="tb-chip tb-blue" data-snippet="      1 2 3 4">1 2 3 4</button>
+                </div>
+              </div>
+            </div>
+
+            <!-- Alternador de layout (Editor / Lado a Lado / Prévia) -->
+            <div class="studio-view-bar">
+              <div class="filter-group" role="group" aria-label="Modo de visualização do estúdio">
+                <button type="button" class="chip is-active" data-studio-layout="split">Lado a Lado</button>
+                <button type="button" class="chip" data-studio-layout="editor">Foco no Editor</button>
+                <button type="button" class="chip" data-studio-layout="preview">Foco na Prévia</button>
+              </div>
+              <div class="studio-metrics" id="studio-metrics">
+                0 linhas • 0 compassos • ~1 página
+              </div>
+            </div>
+
+            <!-- Área Split-Screen: Editor com numeração + Prévia Ao Vivo -->
+            <div class="studio-split" id="studio-split">
+              <div class="studio-editor-col">
+                <div class="studio-col-head">
+                  <span>Editor de Texto Musical</span>
+                  <span class="studio-shortcut-hint">Atalhos: Ctrl+S salvar • Ctrl+Z/Y • Ctrl+D duplicar • Tab espaços</span>
+                </div>
+                <div class="code-editor-box">
+                  <div id="line-numbers" class="line-numbers" aria-hidden="true">1</div>
+                  <textarea
+                    id="st-content"
+                    name="content"
+                    class="studio-textarea"
+                    spellcheck="false"
+                    wrap="off"
+                    maxlength="60000"
+                    placeholder="INTRO&#10;||: Em | C | G | % :||&#10;&#10;ESTROFE “Sopra em mim...”&#10;||: Em | C | G | % :||&#10;&#10;REFRÃO “Desperta...”&#10;||: Em | C | G | D :||"
+                  ></textarea>
+                </div>
+              </div>
+
+              <div class="studio-preview-col">
+                <div class="studio-col-head">
+                  <span>Prévia Ao Vivo (Padrão CentrCifr)</span>
+                  <div class="zoom-controls">
+                    <button type="button" class="tb-btn" id="btn-zoom-out" title="Diminuir zoom">A-</button>
+                    <span id="zoom-label" class="zoom-label">100%</span>
+                    <button type="button" class="tb-btn" id="btn-zoom-in" title="Aumentar zoom">A+</button>
+                  </div>
+                </div>
+                <div class="studio-paper-frame">
+                  <div id="studio-live-preview" class="cifra-sheet is-chart-paper studio-live-paper"></div>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <!-- PANE 2: UPLOAD DE ARQUIVO PDF INDIVIDUAL -->
+          <div id="studio-pane-pdf" class="studio-pdf-pane" hidden>
+            <div class="field">
+              <label for="st-pdf-file">Arquivo PDF da cifra <span class="req">*</span></label>
+              <div class="dropzone" id="st-pdf-dropzone">
+                <input type="file" id="st-pdf-file" name="pdf_file" accept="application/pdf,.pdf" class="dropzone-input" />
+                <div class="dropzone-content">
+                  <strong id="st-dropzone-title">Clique para selecionar ou arraste um PDF aqui</strong>
+                  <span id="st-dropzone-subtitle">Apenas arquivos .pdf (até 10 MB). Todas as páginas serão mantidas no repertório final.</span>
+                </div>
+              </div>
+              <p class="field-hint" id="st-existing-pdf-hint" hidden></p>
+            </div>
+          </div>
+
+          <div class="studio-footer-actions">
+            <a href="./index.html" class="btn btn-ghost">Cancelar e Voltar</a>
+            <div class="studio-footer-right">
+              <button type="button" class="btn btn-secondary" id="btn-test-pdf-bottom">
+                Testar PDF Antes de Salvar
+              </button>
+              <button type="submit" class="btn btn-primary btn-lg" id="btn-studio-save">
+                Salvar Cifra no Banco
+              </button>
+            </div>
+          </div>
+        </form>
+      </section>
+    </main>
+
+    <footer class="site-footer">
+      <div class="container studio-container footer-inner">
+        <span><strong>CentrCifr</strong> — Estúdio de edição e organização de cifras musicais</span>
+        <a
+          href="https://mrlocust.vercel.app/"
+          class="footer-credit"
+          target="_blank"
+          rel="noopener noreferrer"
+          aria-label="Acessar site da mrlocust.ltda"
+        >
+          <img src="./mrlocust-icon.png" alt="Logo Mr.Locust" class="footer-credit-icon" width="16" height="16" />
+          <strong>mrlocust.ltda</strong>
+        </a>
+      </div>
+    </footer>
+  </div>
+
+  <!-- CONTROLE DO VÍDEO DE FUNDO -->
+  <button
+    type="button"
+    id="btn-bg-toggle"
+    class="bg-toggle-pill"
+    aria-pressed="false"
+    aria-label="Pausar vídeo de fundo"
+    title="Pausar vídeo de fundo"
+  >
+    <svg class="bg-icon bg-icon-pause" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+      <rect x="6" y="4" width="4" height="16" rx="1"></rect>
+      <rect x="14" y="4" width="4" height="16" rx="1"></rect>
+    </svg>
+    <svg class="bg-icon bg-icon-play" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+      <polygon points="7,4 20,12 7,20"></polygon>
+    </svg>
+  </button>
+
+  <!-- VOLTAR AO INÍCIO -->
+  <button
+    type="button"
+    id="btn-back-top"
+    class="back-top-btn"
+    aria-label="Voltar ao início da página"
+    title="Voltar ao início"
+  >
+    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+      <polyline points="18 15 12 9 6 15"></polyline>
+    </svg>
+  </button>
+
+  <div id="toast-region" class="toast-region" aria-live="polite" aria-atomic="true"></div>
+
+  <script src="./auth-client.js" defer></script>
+  <script src="./editor.js" defer></script>
+</body>
+</html>

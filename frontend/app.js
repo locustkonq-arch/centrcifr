@@ -1,22 +1,9 @@
 (() => {
   'use strict';
 
-  // Detecção automática de ambiente (local vs produção desacoplada)
-  const PROD_API_URL = 'https://centrcifr.onrender.com';
-  function resolveApiBase() {
-    const { hostname, port, protocol } = window.location;
-    if (protocol === 'file:') return 'http://localhost:3001';
-    const isLocal = hostname === 'localhost' || hostname === '127.0.0.1';
-    if (isLocal && port && port !== '3001') {
-      return 'http://localhost:3001';
-    }
-    if (!isLocal && PROD_API_URL) {
-      return PROD_API_URL.replace(/\/+$/, '');
-    }
-    return '';
-  }
-
-  const API_BASE = resolveApiBase();
+  const Auth = window.CentrCifrAuth;
+  const apiFetch = (endpoint, options) => Auth.apiFetch(endpoint, options);
+  const triggerBlobDownload = (blob, filename) => Auth.triggerBlobDownload(blob, filename);
 
   const MUSICAL_KEYS = [
     'C', 'C#', 'Db', 'D', 'D#', 'Eb', 'E', 'F', 'F#', 'Gb', 'G', 'G#', 'Ab', 'A', 'A#', 'Bb', 'B',
@@ -70,10 +57,52 @@ PONTE (+ BAT) “Frase da ponte...”
     splitPdfFile: null,
     splitPdfPageCount: 0,
     splitPdfRanges: [],
+
+    // Autenticação
+    currentUser: null,
+    authMode: 'login', // 'login' | 'setup'
   };
 
   // Referências de DOM
   const els = {
+    authGate: document.getElementById('auth-gate'),
+    appShell: document.getElementById('app-shell'),
+    authBadgeText: document.getElementById('auth-badge-text'),
+    authTitle: document.getElementById('auth-title'),
+    authSubtitle: document.getElementById('auth-subtitle'),
+    authError: document.getElementById('auth-error'),
+    authForm: document.getElementById('auth-form'),
+    authDisplayWrap: document.getElementById('auth-display-wrap'),
+    authDisplayName: document.getElementById('auth-display-name'),
+    authUsername: document.getElementById('auth-username'),
+    authPassword: document.getElementById('auth-password'),
+    authPassHint: document.getElementById('auth-pass-hint'),
+    authRememberWrap: document.getElementById('auth-remember-wrap'),
+    authRemember: document.getElementById('auth-remember'),
+    btnTogglePass: document.getElementById('btn-toggle-pass'),
+    btnAuthSubmit: document.getElementById('btn-auth-submit'),
+    headerUserName: document.getElementById('header-user-name'),
+    btnOpenAccount: document.getElementById('btn-open-account'),
+    btnOpenAccountMobile: document.getElementById('btn-open-account-mobile'),
+    btnLogout: document.getElementById('btn-logout'),
+    btnLogoutMobile: document.getElementById('btn-logout-mobile'),
+
+    // Modal Conta / Acessos
+    modalAccount: document.getElementById('modal-account'),
+    accountUserInfo: document.getElementById('account-user-info'),
+    formChangePassword: document.getElementById('form-change-password'),
+    accCurPass: document.getElementById('acc-cur-pass'),
+    accNewPass: document.getElementById('acc-new-pass'),
+    btnSavePassword: document.getElementById('btn-save-password'),
+    adminUsersSection: document.getElementById('admin-users-section'),
+    formCreateUser: document.getElementById('form-create-user'),
+    newUserName: document.getElementById('new-user-name'),
+    newUserLogin: document.getElementById('new-user-login'),
+    newUserPass: document.getElementById('new-user-pass'),
+    newUserRole: document.getElementById('new-user-role'),
+    btnCreateUser: document.getElementById('btn-create-user'),
+    usersList: document.getElementById('users-list'),
+
     menuToggle: document.getElementById('menu-toggle'),
     mobileNav: document.getElementById('mobile-nav'),
     siteHeader: document.getElementById('site-header'),
@@ -325,17 +354,6 @@ PONTE (+ BAT) “Frase da ponte...”
     }
   }
 
-  function triggerBlobDownload(blob, filename) {
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = filename;
-    document.body.appendChild(a);
-    a.click();
-    a.remove();
-    window.setTimeout(() => URL.revokeObjectURL(url), 15000);
-  }
-
   function createEl(tag, className, text) {
     const el = document.createElement(tag);
     if (className) el.className = className;
@@ -349,21 +367,6 @@ PONTE (+ BAT) “Frase da ponte...”
     window.setTimeout(() => {
       toast.remove();
     }, 4200);
-  }
-
-  async function apiFetch(endpoint, options = {}) {
-    const response = await fetch(`${API_BASE}${endpoint}`, options);
-    if (!response.ok) {
-      let errorMsg = 'Erro ao comunicar com o servidor.';
-      try {
-        const data = await response.json();
-        if (data && data.error) errorMsg = data.error;
-      } catch (_err) {
-        // resposta não JSON
-      }
-      throw new Error(errorMsg);
-    }
-    return response;
   }
 
   function populateKeySelects() {
@@ -809,9 +812,8 @@ PONTE (+ BAT) “Frase da ponte...”
       btnView.type = 'button';
       btnView.addEventListener('click', () => openViewModal(cifra.id));
 
-      const btnEdit = createEl('button', 'btn btn-ghost btn-xs', 'Editar');
-      btnEdit.type = 'button';
-      btnEdit.addEventListener('click', () => openEditCifraModal(cifra.id));
+      const btnEdit = createEl('a', 'btn btn-ghost btn-xs', 'Editar');
+      btnEdit.href = `./nova-cifra.html?id=${cifra.id}`;
 
       const btnDelete = createEl('button', 'icon-btn danger', '×');
       btnDelete.type = 'button';
@@ -872,9 +874,19 @@ PONTE (+ BAT) “Frase da ponte...”
 
       const actions = createEl('div', 'history-actions');
 
-      const btnDownload = createEl('a', 'btn btn-primary btn-xs', 'Baixar PDF');
-      btnDownload.href = `${API_BASE}/api/repertorios/${rep.id}/pdf`;
-      btnDownload.download = `repertorio-${rep.play_date}.pdf`;
+      const btnDownload = createEl('button', 'btn btn-primary btn-xs', 'Baixar PDF');
+      btnDownload.type = 'button';
+      btnDownload.addEventListener('click', async () => {
+        btnDownload.disabled = true;
+        try {
+          await Auth.downloadFile(`/api/repertorios/${rep.id}/pdf`, `repertorio-${rep.play_date}.pdf`);
+          showToast(`PDF "repertorio-${rep.play_date}.pdf" baixado!`, 'success');
+        } catch (err) {
+          showToast(err.message || 'Erro ao baixar PDF.', 'error');
+        } finally {
+          btnDownload.disabled = false;
+        }
+      });
 
       const btnLoad = createEl('button', 'btn btn-secondary btn-xs', 'Carregar na Ficha');
       btnLoad.type = 'button';
@@ -927,7 +939,7 @@ PONTE (+ BAT) “Frase da ponte...”
 
   function closeModal(modalEl) {
     modalEl.hidden = true;
-    const anyOpen = [els.modalCifra, els.modalView, els.modalConfirm].some((m) => !m.hidden);
+    const anyOpen = [els.modalCifra, els.modalView, els.modalConfirm, els.modalAccount].some((m) => m && !m.hidden);
     if (!anyOpen) {
       document.body.style.overflow = '';
     }
@@ -1158,8 +1170,6 @@ PONTE (+ BAT) “Frase da ponte...”
         els.viewPdfBody.hidden = false;
         els.btnViewDownloadTxt.hidden = true;
         els.viewPdfSummary.textContent = `Arquivo salvo no banco: ${cifra.pdf_filename || 'cifra.pdf'} — ${cifra.page_count || 1} ${cifra.page_count === 1 ? 'página' : 'páginas'} (${formatBytes(cifra.pdf_size)}).`;
-        els.viewPdfOpen.href = `${API_BASE}/api/cifras/${cifra.id}/pdf`;
-        els.viewPdfDownload.href = `${API_BASE}/api/cifras/${cifra.id}/pdf?download=1`;
       }
 
       openModal(els.modalView);
@@ -1240,17 +1250,26 @@ PONTE (+ BAT) “Frase da ponte...”
       left.appendChild(info);
 
       const actions = createEl('div', 'export-row-actions');
-      const downloadLink = createEl(
-        'a',
+      const downloadBtn = createEl(
+        'button',
         'btn btn-secondary btn-xs',
         `Baixar .${ext.toUpperCase()}`
       );
-      downloadLink.href =
-        ext === 'txt'
-          ? `${API_BASE}/api/cifras/${cifra.id}/txt`
-          : `${API_BASE}/api/cifras/${cifra.id}/pdf?download=1`;
-      downloadLink.download = `${slugifyName(cifra.name)}.${ext}`;
-      actions.appendChild(downloadLink);
+      downloadBtn.type = 'button';
+      downloadBtn.addEventListener('click', async () => {
+        downloadBtn.disabled = true;
+        try {
+          const endpoint = ext === 'txt' ? `/api/cifras/${cifra.id}/txt` : `/api/cifras/${cifra.id}/pdf?download=1`;
+          const filename = `${slugifyName(cifra.name)}.${ext}`;
+          await Auth.downloadFile(endpoint, filename);
+          showToast(`Arquivo "${filename}" baixado!`, 'success');
+        } catch (err) {
+          showToast(err.message || 'Erro ao baixar cifra.', 'error');
+        } finally {
+          downloadBtn.disabled = false;
+        }
+      });
+      actions.appendChild(downloadBtn);
 
       row.appendChild(left);
       row.appendChild(actions);
@@ -1582,12 +1601,6 @@ PONTE (+ BAT) “Frase da ponte...”
   function setupEvents() {
     setupMobileMenu();
 
-    // Botões de abrir modal "Nova Cifra"
-    ['btn-open-new-cifra', 'btn-open-new-cifra-mobile', 'btn-library-new-cifra', 'btn-empty-new-cifra'].forEach((id) => {
-      const btn = document.getElementById(id);
-      if (btn) btn.addEventListener('click', openNewCifraModal);
-    });
-
     // Fechar modais por botão, backdrop ou ESC
     document.querySelectorAll('[data-close-modal]').forEach((btn) => {
       btn.addEventListener('click', () => {
@@ -1596,7 +1609,8 @@ PONTE (+ BAT) “Frase da ponte...”
       });
     });
 
-    [els.modalCifra, els.modalView, els.modalConfirm].forEach((backdrop) => {
+    [els.modalCifra, els.modalView, els.modalConfirm, els.modalAccount].forEach((backdrop) => {
+      if (!backdrop) return;
       backdrop.addEventListener('click', (e) => {
         if (e.target === backdrop) closeModal(backdrop);
       });
@@ -1605,6 +1619,7 @@ PONTE (+ BAT) “Frase da ponte...”
     document.addEventListener('keydown', (e) => {
       if (e.key !== 'Escape') return;
       if (!els.modalConfirm.hidden) closeModal(els.modalConfirm);
+      else if (els.modalAccount && !els.modalAccount.hidden) closeModal(els.modalAccount);
       else if (!els.modalView.hidden) closeModal(els.modalView);
       else if (!els.modalCifra.hidden) closeModal(els.modalCifra);
       else if (!els.pickerList.hidden) closePickerDropdown();
@@ -1747,23 +1762,46 @@ PONTE (+ BAT) “Frase da ponte...”
       }
     });
 
-    els.btnViewDownloadTxt.addEventListener('click', () => {
-      if (state.viewingCifra && state.viewingCifra.type === 'text') {
-        window.open(`${API_BASE}/api/cifras/${state.viewingCifra.id}/txt`, '_blank', 'noopener,noreferrer');
+    els.btnViewDownloadTxt.addEventListener('click', async () => {
+      if (!state.viewingCifra || state.viewingCifra.type !== 'text') return;
+      try {
+        await Auth.downloadFile(`/api/cifras/${state.viewingCifra.id}/txt`, `${slugifyName(state.viewingCifra.name)}.txt`);
+      } catch (err) {
+        showToast(err.message || 'Erro ao baixar TXT.', 'error');
       }
     });
 
-    els.btnViewDownloadPdf.addEventListener('click', () => {
-      if (state.viewingCifra) {
-        window.open(`${API_BASE}/api/cifras/${state.viewingCifra.id}/pdf?download=1`, '_blank', 'noopener,noreferrer');
+    els.btnViewDownloadPdf.addEventListener('click', async () => {
+      if (!state.viewingCifra) return;
+      try {
+        await Auth.downloadFile(`/api/cifras/${state.viewingCifra.id}/pdf?download=1`, `${slugifyName(state.viewingCifra.name)}.pdf`);
+      } catch (err) {
+        showToast(err.message || 'Erro ao baixar PDF.', 'error');
+      }
+    });
+
+    els.viewPdfOpen.addEventListener('click', async () => {
+      if (!state.viewingCifra) return;
+      try {
+        const ok = await Auth.openPdfInNewTab(`/api/cifras/${state.viewingCifra.id}/pdf`);
+        if (!ok) showToast('Permita pop-ups no navegador para abrir a prévia.', 'error');
+      } catch (err) {
+        showToast(err.message || 'Erro ao abrir PDF.', 'error');
+      }
+    });
+
+    els.viewPdfDownload.addEventListener('click', async () => {
+      if (!state.viewingCifra) return;
+      try {
+        await Auth.downloadFile(`/api/cifras/${state.viewingCifra.id}/pdf?download=1`, `${slugifyName(state.viewingCifra.name)}.pdf`);
+      } catch (err) {
+        showToast(err.message || 'Erro ao baixar PDF.', 'error');
       }
     });
 
     els.btnViewEdit.addEventListener('click', () => {
       if (state.viewingCifra) {
-        const id = state.viewingCifra.id;
-        closeModal(els.modalView);
-        openEditCifraModal(id);
+        window.location.href = `./nova-cifra.html?id=${state.viewingCifra.id}`;
       }
     });
 
@@ -1886,122 +1924,241 @@ PONTE (+ BAT) “Frase da ponte...”
     });
   }
 
-  // ================= DINÂMICA VISUAL (VÍDEO FIXO, SCROLL & REVEAL) =================
-  function setupKineticUI() {
-    const prefersReduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  // ================= AUTENTICAÇÃO & CONTA =================
+  function setAuthMode(mode) {
+    state.authMode = mode === 'setup' ? 'setup' : 'login';
+    const isSetup = state.authMode === 'setup';
+    els.authDisplayWrap.hidden = !isSetup;
+    els.authPassHint.hidden = !isSetup;
+    els.authRememberWrap.hidden = isSetup;
+    els.authBadgeText.textContent = isSetup ? 'Configuração Única Inicial' : 'Acesso Restrito da Equipe';
+    els.authTitle.textContent = isSetup ? 'Criar Acesso do Administrador' : 'Entrar no CentrCifr';
+    els.authSubtitle.textContent = isSetup
+      ? 'Crie o primeiro acesso de administrador. Após esta etapa, o cadastro público fica fechado.'
+      : 'Faça login com sua conta autorizada para acessar o banco de cifras e gerar repertórios.';
+    els.btnAuthSubmit.textContent = isSetup ? 'Criar Acesso e Entrar' : 'Entrar';
+    els.authPassword.setAttribute('autocomplete', isSetup ? 'new-password' : 'current-password');
+  }
 
-    // Controle do vídeo fixo de fundo (sincronizado com os eventos reais do <video>)
-    if (els.bgVideo && els.btnBgToggle) {
-      const syncVideoUi = () => {
-        const paused = Boolean(els.bgVideo.paused || els.bgVideo.ended);
-        els.btnBgToggle.classList.toggle('is-paused', paused);
-        els.btnBgToggle.setAttribute('aria-pressed', String(paused));
-        const label = paused ? 'Reproduzir vídeo de fundo' : 'Pausar vídeo de fundo';
-        els.btnBgToggle.setAttribute('aria-label', label);
-        els.btnBgToggle.title = label;
-        if (els.bgStage) els.bgStage.classList.toggle('is-paused', paused);
-      };
+  function showAuthError(msg) {
+    if (!msg) {
+      els.authError.hidden = true;
+      els.authError.textContent = '';
+      return;
+    }
+    els.authError.textContent = msg;
+    els.authError.hidden = false;
+  }
 
-      els.bgVideo.addEventListener('play', syncVideoUi);
-      els.bgVideo.addEventListener('playing', syncVideoUi);
-      els.bgVideo.addEventListener('pause', syncVideoUi);
+  function showLockedScreen() {
+    state.currentUser = null;
+    els.appShell.hidden = true;
+    els.authGate.hidden = false;
+    els.authPassword.value = '';
+  }
 
-      if (prefersReduced) {
-        els.bgVideo.pause();
-        syncVideoUi();
-      } else {
-        const playAttempt = els.bgVideo.play();
-        if (playAttempt && typeof playAttempt.then === 'function') {
-          playAttempt.then(syncVideoUi).catch(syncVideoUi);
-        } else {
-          syncVideoUi();
+  function showAuthenticatedApp(user) {
+    state.currentUser = user;
+    els.authGate.hidden = true;
+    els.appShell.hidden = false;
+    if (els.headerUserName) {
+      els.headerUserName.textContent = user.display_name || user.username;
+    }
+    loadCifras();
+    loadRepertorios();
+  }
+
+  async function bootstrapAuth() {
+    Auth.setUnauthorizedHandler(() => {
+      showLockedScreen();
+      showAuthError('Sua sessão expirou. Faça login novamente.');
+    });
+
+    const existingToken = Auth.getToken();
+    if (existingToken) {
+      try {
+        const res = await apiFetch('/api/auth/me', { skipAuthRedirect: true });
+        const data = await res.json();
+        if (data && data.user) {
+          showAuthenticatedApp(data.user);
+          return;
         }
+      } catch (_err) {
+        Auth.clearSession();
       }
-
-      els.btnBgToggle.addEventListener('click', () => {
-        if (els.bgVideo.paused) {
-          els.bgVideo.play().then(syncVideoUi).catch(syncVideoUi);
-        } else {
-          els.bgVideo.pause();
-          syncVideoUi();
-        }
-      });
     }
 
-    // Botão Voltar ao Início com rolagem suave
-    if (els.btnBackTop) {
-      els.btnBackTop.addEventListener('click', () => {
-        window.scrollTo({
-          top: 0,
-          behavior: prefersReduced ? 'auto' : 'smooth',
-        });
-      });
+    showLockedScreen();
+    try {
+      const res = await apiFetch('/api/auth/status', { skipAuthRedirect: true });
+      const data = await res.json();
+      setAuthMode(data && data.initialized === false ? 'setup' : 'login');
+    } catch (_err) {
+      setAuthMode('login');
+      showAuthError('Conectando ao servidor... se for a primeira abertura, aguarde alguns segundos e tente entrar.');
+    }
+  }
+
+  async function handleAuthSubmit(e) {
+    e.preventDefault();
+    showAuthError('');
+
+    const username = els.authUsername.value.trim().toLowerCase();
+    const password = els.authPassword.value;
+    if (!username || !password) {
+      showAuthError('Informe usuário e senha.');
+      return;
     }
 
-    // Barra de progresso de rolagem + profundidade do cabeçalho + nav ativa (ScrollSpy)
-    const sections = ['repertorio', 'biblioteca', 'separar', 'historico']
-      .map((id) => document.getElementById(id))
-      .filter(Boolean);
-    const navLinks = Array.from(document.querySelectorAll('.desktop-nav .nav-link'));
+    const isSetup = state.authMode === 'setup';
+    const original = els.btnAuthSubmit.textContent;
+    els.btnAuthSubmit.disabled = true;
+    els.btnAuthSubmit.textContent = isSetup ? 'Criando acesso...' : 'Entrando...';
 
-    let scrollTicking = false;
-    function updateScrollEffects() {
-      scrollTicking = false;
-      const scrollY = window.scrollY || window.pageYOffset || 0;
-      const maxScroll = Math.max(1, document.documentElement.scrollHeight - window.innerHeight);
-      const ratio = Math.min(1, Math.max(0, scrollY / maxScroll));
+    try {
+      const endpoint = isSetup ? '/api/auth/setup' : '/api/auth/login';
+      const payload = isSetup
+        ? { username, display_name: els.authDisplayName.value.trim(), password }
+        : { username, password, remember: els.authRemember.checked };
 
-      if (els.scrollProgress) {
-        els.scrollProgress.style.transform = `scaleX(${ratio})`;
-      }
-      if (els.siteHeader) {
-        els.siteHeader.classList.toggle('is-scrolled', scrollY > 18);
-      }
-      if (els.btnBackTop) {
-        els.btnBackTop.classList.toggle('is-visible', scrollY > 260);
-      }
-
-      let activeId = sections[0] ? sections[0].id : '';
-      const probeY = scrollY + 180;
-      for (const sec of sections) {
-        if (sec.offsetTop <= probeY) activeId = sec.id;
-      }
-      navLinks.forEach((link) => {
-        const isCurrent = link.getAttribute('href') === `#${activeId}`;
-        link.classList.toggle('is-active', isCurrent);
+      const res = await apiFetch(endpoint, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload),
+        skipAuthRedirect: true,
       });
+      const data = await res.json();
+      Auth.setSession(data.token, data.user, { remember: isSetup || els.authRemember.checked });
+      els.authForm.reset();
+      showAuthenticatedApp(data.user);
+      showToast(`Bem-vindo, ${data.user.display_name || data.user.username}!`, 'success');
+    } catch (err) {
+      showAuthError(err.message || 'Não foi possível entrar.');
+    } finally {
+      els.btnAuthSubmit.disabled = false;
+      els.btnAuthSubmit.textContent = original;
     }
+  }
 
-    window.addEventListener(
-      'scroll',
-      () => {
-        if (!scrollTicking) {
-          scrollTicking = true;
-          window.requestAnimationFrame(updateScrollEffects);
-        }
-      },
-      { passive: true }
-    );
-    updateScrollEffects();
+  async function loadTeamUsers() {
+    if (!state.currentUser || state.currentUser.role !== 'admin') return;
+    try {
+      const res = await apiFetch('/api/auth/users');
+      const { users } = await res.json();
+      els.usersList.textContent = '';
 
-    // Revelação suave das seções ao rolar
-    const revealItems = Array.from(document.querySelectorAll('.reveal-item'));
-    if (prefersReduced || typeof IntersectionObserver === 'undefined') {
-      revealItems.forEach((el) => el.classList.add('is-visible'));
-    } else {
-      const observer = new IntersectionObserver(
-        (entries) => {
-          entries.forEach((entry) => {
-            if (entry.isIntersecting) {
-              entry.target.classList.add('is-visible');
-              observer.unobserve(entry.target);
+      for (const u of users || []) {
+        const row = createEl('div', 'user-row');
+        const info = createEl('div', 'user-row-info');
+        info.appendChild(createEl('strong', '', u.display_name || u.username));
+        info.appendChild(
+          createEl('span', 'user-row-meta', `@${u.username} • ${u.role === 'admin' ? 'Administrador' : 'Músico'}`)
+        );
+        row.appendChild(info);
+
+        if (u.id !== state.currentUser.id) {
+          const delBtn = createEl('button', 'btn btn-ghost btn-xs', 'Remover');
+          delBtn.type = 'button';
+          delBtn.addEventListener('click', async () => {
+            delBtn.disabled = true;
+            try {
+              await apiFetch(`/api/auth/users/${u.id}`, { method: 'DELETE' });
+              showToast(`Acesso de "${u.username}" removido.`);
+              await loadTeamUsers();
+            } catch (err) {
+              showToast(err.message || 'Erro ao remover acesso.', 'error');
+              delBtn.disabled = false;
             }
           });
-        },
-        { threshold: 0.08, rootMargin: '0px 0px -32px 0px' }
-      );
-      revealItems.forEach((el) => observer.observe(el));
+          row.appendChild(delBtn);
+        } else {
+          row.appendChild(createEl('span', 'badge badge-key', 'Você'));
+        }
+
+        els.usersList.appendChild(row);
+      }
+    } catch (err) {
+      showToast(err.message || 'Erro ao carregar acessos.', 'error');
     }
+  }
+
+  function openAccountModal() {
+    if (!state.currentUser) return;
+    els.accountUserInfo.textContent = `Conectado como ${state.currentUser.display_name || state.currentUser.username} (@${state.currentUser.username}) — ${state.currentUser.role === 'admin' ? 'Administrador' : 'Músico'}`;
+    els.formChangePassword.reset();
+    const isAdmin = state.currentUser.role === 'admin';
+    els.adminUsersSection.hidden = !isAdmin;
+    if (isAdmin) {
+      els.formCreateUser.reset();
+      loadTeamUsers();
+    }
+    openModal(els.modalAccount);
+  }
+
+  function setupAuthEvents() {
+    els.authForm.addEventListener('submit', handleAuthSubmit);
+
+    els.btnTogglePass.addEventListener('click', () => {
+      const showing = els.authPassword.type === 'text';
+      els.authPassword.type = showing ? 'password' : 'text';
+      els.btnTogglePass.textContent = showing ? 'Ver' : 'Ocultar';
+    });
+
+    const doLogout = () => {
+      Auth.clearSession();
+      showLockedScreen();
+      setAuthMode('login');
+      showToast('Você saiu da sua conta.');
+    };
+    if (els.btnLogout) els.btnLogout.addEventListener('click', doLogout);
+    if (els.btnLogoutMobile) els.btnLogoutMobile.addEventListener('click', doLogout);
+    if (els.btnOpenAccount) els.btnOpenAccount.addEventListener('click', openAccountModal);
+    if (els.btnOpenAccountMobile) els.btnOpenAccountMobile.addEventListener('click', openAccountModal);
+
+    els.formChangePassword.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      els.btnSavePassword.disabled = true;
+      try {
+        await apiFetch('/api/auth/password', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            current_password: els.accCurPass.value,
+            new_password: els.accNewPass.value,
+          }),
+        });
+        els.formChangePassword.reset();
+        showToast('Senha atualizada com sucesso!', 'success');
+      } catch (err) {
+        showToast(err.message || 'Erro ao alterar senha.', 'error');
+      } finally {
+        els.btnSavePassword.disabled = false;
+      }
+    });
+
+    els.formCreateUser.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      els.btnCreateUser.disabled = true;
+      try {
+        await apiFetch('/api/auth/users', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            display_name: els.newUserName.value.trim(),
+            username: els.newUserLogin.value.trim().toLowerCase(),
+            password: els.newUserPass.value,
+            role: els.newUserRole.value,
+          }),
+        });
+        els.formCreateUser.reset();
+        showToast('Novo acesso criado com sucesso!', 'success');
+        await loadTeamUsers();
+      } catch (err) {
+        showToast(err.message || 'Erro ao criar usuário.', 'error');
+      } finally {
+        els.btnCreateUser.disabled = false;
+      }
+    });
   }
 
   // ================= INICIALIZAÇÃO =================
@@ -2010,9 +2167,9 @@ PONTE (+ BAT) “Frase da ponte...”
     els.repDate.value = getLocalTodayIso();
     updateFilenamePreview();
     setupEvents();
-    setupKineticUI();
-    loadCifras();
-    loadRepertorios();
+    setupAuthEvents();
+    Auth.setupBackgroundAndScroll({ sectionIds: ['repertorio', 'biblioteca', 'separar', 'historico'] });
+    bootstrapAuth();
   }
 
   init();

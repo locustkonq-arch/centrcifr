@@ -49,6 +49,88 @@
     <div class="bg-glow bg-glow-bottom"></div>
   </div>
 
+  <!-- TELA DE LOGIN / ACESSO RESTRITO -->
+  <section id="auth-gate" class="auth-gate" aria-label="Acesso restrito ao CentrCifr">
+    <div class="auth-card">
+      <div class="auth-brand">
+        <img src="./logo.png" alt="Logo CentrCifr" width="46" height="46" class="auth-logo" />
+        <div>
+          <span class="brand-name">Centr<span class="brand-name-accent">Cifr</span></span>
+          <p class="auth-badge" id="auth-badge-text">Acesso Restrito da Equipe</p>
+        </div>
+      </div>
+
+      <div class="auth-head">
+        <h1 id="auth-title">Entrar no <span class="kw-accent">CentrCifr</span></h1>
+        <p id="auth-subtitle">Faça login com sua conta autorizada para acessar o banco de cifras e gerar repertórios.</p>
+      </div>
+
+      <p id="auth-error" class="auth-error" role="alert" hidden></p>
+
+      <form id="auth-form" class="auth-form" novalidate>
+        <div class="field" id="auth-display-wrap" hidden>
+          <label for="auth-display-name">Seu nome (exibição)</label>
+          <input
+            type="text"
+            id="auth-display-name"
+            maxlength="60"
+            placeholder="Ex: Victor (Líder)"
+            autocomplete="name"
+          />
+        </div>
+
+        <div class="field">
+          <label for="auth-username">Usuário</label>
+          <input
+            type="text"
+            id="auth-username"
+            required
+            maxlength="32"
+            placeholder="Ex: admin"
+            autocomplete="username"
+          />
+        </div>
+
+        <div class="field">
+          <label for="auth-password">Senha</label>
+          <div class="password-wrap">
+            <input
+              type="password"
+              id="auth-password"
+              required
+              minlength="8"
+              maxlength="128"
+              placeholder="Digite sua senha"
+              autocomplete="current-password"
+            />
+            <button type="button" class="password-toggle" id="btn-toggle-pass" aria-label="Mostrar ou ocultar senha">
+              Ver
+            </button>
+          </div>
+          <p class="field-hint" id="auth-pass-hint" hidden>Mínimo de 8 caracteres. Apenas o administrador poderá criar outros acessos depois.</p>
+        </div>
+
+        <label class="checkbox-field" id="auth-remember-wrap">
+          <input type="checkbox" id="auth-remember" checked />
+          <span>Manter conectado neste dispositivo (7 dias)</span>
+        </label>
+
+        <button type="submit" class="btn btn-primary btn-lg auth-submit" id="btn-auth-submit">
+          Entrar
+        </button>
+      </form>
+
+      <div class="auth-footer">
+        <a href="https://mrlocust.vercel.app/" class="footer-credit" target="_blank" rel="noopener noreferrer">
+          <img src="./mrlocust-icon.png" alt="Logo Mr.Locust" class="footer-credit-icon" width="16" height="16" />
+          <strong>mrlocust.ltda</strong>
+        </a>
+      </div>
+    </div>
+  </section>
+
+  <!-- CONTEÚDO PROTEGIDO DO APLICATIVO -->
+  <div id="app-shell" hidden>
   <header class="site-header" id="site-header">
     <div class="scroll-progress" id="scroll-progress" aria-hidden="true"></div>
     <div class="container header-inner">
@@ -67,8 +149,15 @@
       </nav>
 
       <div class="header-actions">
-        <button type="button" class="btn btn-primary btn-sm" id="btn-open-new-cifra">
+        <a href="./nova-cifra.html" class="btn btn-primary btn-sm" id="btn-open-new-cifra">
           + Nova Cifra
+        </a>
+        <button type="button" class="btn btn-ghost btn-sm user-chip-btn" id="btn-open-account" title="Conta e acessos">
+          <span class="user-dot" aria-hidden="true"></span>
+          <span id="header-user-name">Equipe</span>
+        </button>
+        <button type="button" class="btn btn-ghost btn-sm" id="btn-logout" title="Sair da conta">
+          Sair
         </button>
         <button
           type="button"
@@ -90,9 +179,13 @@
       <a href="#biblioteca" class="mobile-nav-link">Banco de Cifras</a>
       <a href="#separar" class="mobile-nav-link">Separar (PDF / TXT)</a>
       <a href="#historico" class="mobile-nav-link">Histórico</a>
-      <button type="button" class="btn btn-primary mobile-nav-cta" id="btn-open-new-cifra-mobile">
+      <a href="./nova-cifra.html" class="btn btn-primary mobile-nav-cta" id="btn-open-new-cifra-mobile">
         + Cadastrar Nova Cifra
-      </button>
+      </a>
+      <div class="mobile-auth-row">
+        <button type="button" class="btn btn-secondary btn-sm" id="btn-open-account-mobile">Acessos / Senha</button>
+        <button type="button" class="btn btn-ghost btn-sm" id="btn-logout-mobile">Sair</button>
+      </div>
     </nav>
   </header>
 
@@ -236,9 +329,9 @@
           <h2 id="biblioteca-heading">Banco de <span class="kw-accent">Cifras</span></h2>
           <p class="panel-desc">Todas as cifras armazenadas individualmente por nome em ordem alfabética.</p>
         </div>
-        <button type="button" class="btn btn-primary" id="btn-library-new-cifra">
+        <a href="./nova-cifra.html" class="btn btn-primary" id="btn-library-new-cifra">
           + Cadastrar Cifra
-        </button>
+        </a>
       </div>
 
       <div class="library-toolbar">
@@ -269,9 +362,9 @@
       <div id="library-empty" class="empty-state" hidden>
         <h3>Nenhuma cifra encontrada</h3>
         <p>Cadastre uma nova cifra em texto ou envie um arquivo PDF individual para começar seu acervo.</p>
-        <button type="button" class="btn btn-primary" id="btn-empty-new-cifra">
+        <a href="./nova-cifra.html" class="btn btn-primary" id="btn-empty-new-cifra">
           + Cadastrar Primeira Cifra
-        </button>
+        </a>
       </div>
     </section>
 
@@ -444,6 +537,73 @@
       </a>
     </div>
   </footer>
+  </div>
+
+  <!-- MODAL: CONTA, ALTERAR SENHA E ACESSOS DA EQUIPE -->
+  <div id="modal-account" class="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="account-title" hidden>
+    <div class="modal-card modal-lg">
+      <div class="modal-head">
+        <div>
+          <h2 id="account-title">Conta & <span class="kw-accent">Acessos</span></h2>
+          <p class="modal-sub" id="account-user-info"></p>
+        </div>
+        <button type="button" class="icon-btn" data-close-modal="modal-account" aria-label="Fechar">×</button>
+      </div>
+      <div class="modal-body">
+        <form id="form-change-password" class="account-section" novalidate>
+          <h3>Alterar minha senha</h3>
+          <div class="field-row">
+            <div class="field">
+              <label for="acc-cur-pass">Senha atual</label>
+              <input type="password" id="acc-cur-pass" required autocomplete="current-password" />
+            </div>
+            <div class="field">
+              <label for="acc-new-pass">Nova senha (mín. 8 caracteres)</label>
+              <input type="password" id="acc-new-pass" required minlength="8" autocomplete="new-password" />
+            </div>
+          </div>
+          <div>
+            <button type="submit" class="btn btn-secondary btn-sm" id="btn-save-password">Atualizar Senha</button>
+          </div>
+        </form>
+
+        <div id="admin-users-section" class="account-section" hidden>
+          <h3>Gerenciar acessos da equipe</h3>
+          <p class="field-hint">Apenas administradores podem criar ou remover logins dos músicos da equipe.</p>
+
+          <form id="form-create-user" class="field-row field-row-3" novalidate>
+            <div class="field">
+              <label for="new-user-name">Nome</label>
+              <input type="text" id="new-user-name" maxlength="60" placeholder="Ex: João (Teclado)" />
+            </div>
+            <div class="field">
+              <label for="new-user-login">Usuário</label>
+              <input type="text" id="new-user-login" required maxlength="32" placeholder="Ex: joao" />
+            </div>
+            <div class="field">
+              <label for="new-user-pass">Senha (mín. 8)</label>
+              <input type="password" id="new-user-pass" required minlength="8" placeholder="Senha forte" />
+            </div>
+            <div class="field">
+              <label for="new-user-role">Permissão</label>
+              <select id="new-user-role">
+                <option value="member">Músico (Equipe)</option>
+                <option value="admin">Administrador</option>
+              </select>
+            </div>
+            <div class="field account-add-btn-wrap">
+              <button type="submit" class="btn btn-primary btn-sm" id="btn-create-user">+ Criar Acesso</button>
+            </div>
+          </form>
+
+          <div id="users-list" class="users-list"></div>
+        </div>
+      </div>
+      <div class="modal-foot">
+        <button type="button" class="btn btn-ghost" data-close-modal="modal-account">Fechar</button>
+      </div>
+    </div>
+  </div>
 
   <!-- MODAL: CADASTRAR / EDITAR CIFRA -->
   <div id="modal-cifra" class="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="modal-cifra-title" hidden>
@@ -592,8 +752,8 @@
         <div id="view-pdf-body" class="pdf-info-box" hidden>
           <p id="view-pdf-summary"></p>
           <div class="pdf-info-actions">
-            <a id="view-pdf-open" class="btn btn-primary" target="_blank" rel="noopener noreferrer">Abrir PDF em Nova Aba</a>
-            <a id="view-pdf-download" class="btn btn-secondary">Baixar PDF Original</a>
+            <button type="button" id="view-pdf-open" class="btn btn-primary">Abrir PDF em Nova Aba</button>
+            <button type="button" id="view-pdf-download" class="btn btn-secondary">Baixar PDF Original</button>
           </div>
         </div>
       </div>
@@ -657,6 +817,7 @@
   <!-- TOASTS -->
   <div id="toast-region" class="toast-region" aria-live="polite" aria-atomic="true"></div>
 
+  <script src="./auth-client.js" defer></script>
   <script src="./app.js" defer></script>
 </body>
 </html>

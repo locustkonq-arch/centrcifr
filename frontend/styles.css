@@ -1570,6 +1570,17 @@ input[type="date"] {
   gap: 10px;
 }
 
+.footer-credit {
+  color: var(--text-secondary);
+}
+
+.footer-credit strong {
+  color: var(--accent-bright);
+  font-family: var(--font-mono);
+  font-weight: 700;
+  letter-spacing: 0.02em;
+}
+
 .toast-region {
   position: fixed;
   right: 16px;

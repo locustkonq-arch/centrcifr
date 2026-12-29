@@ -76,6 +76,13 @@ PONTE (+ BAT) “Frase da ponte...”
   const els = {
     menuToggle: document.getElementById('menu-toggle'),
     mobileNav: document.getElementById('mobile-nav'),
+    siteHeader: document.getElementById('site-header'),
+    scrollProgress: document.getElementById('scroll-progress'),
+    bgVideo: document.getElementById('bg-video'),
+    bgStage: document.querySelector('.bg-stage'),
+    btnBgToggle: document.getElementById('btn-bg-toggle'),
+    btnBackTop: document.getElementById('btn-back-top'),
+    filenamePreview: document.getElementById('filename-preview'),
     statTotal: document.getElementById('stat-total'),
     statSplit: document.getElementById('stat-split'),
     statReps: document.getElementById('stat-reps'),
@@ -378,11 +385,37 @@ PONTE (+ BAT) “Frase da ponte...”
     els.filenameCode.textContent = `repertorio-${dateVal}.pdf`;
   }
 
+  function animateCounter(el, targetValue) {
+    const target = Number(targetValue) || 0;
+    const prefersReduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    const current = Number(el.textContent) || 0;
+    if (prefersReduced || current === target) {
+      el.textContent = String(target);
+      return;
+    }
+    const start = performance.now();
+    const duration = 420;
+    function step(now) {
+      const progress = Math.min(1, (now - start) / duration);
+      const eased = 1 - Math.pow(1 - progress, 3);
+      el.textContent = String(Math.round(current + (target - current) * eased));
+      if (progress < 1) window.requestAnimationFrame(step);
+    }
+    window.requestAnimationFrame(step);
+  }
+
   function updateStats(stats) {
     if (!stats) return;
-    els.statTotal.textContent = String(stats.total_cifras ?? 0);
+    animateCounter(els.statTotal, stats.total_cifras ?? 0);
     els.statSplit.textContent = `${stats.text_cifras ?? 0} / ${stats.pdf_cifras ?? 0}`;
-    els.statReps.textContent = String(stats.total_repertorios ?? 0);
+    animateCounter(els.statReps, stats.total_repertorios ?? 0);
+  }
+
+  function pulseFilenamePreview() {
+    if (!els.filenamePreview) return;
+    els.filenamePreview.classList.remove('is-pulse');
+    void els.filenamePreview.offsetWidth;
+    els.filenamePreview.classList.add('is-pulse');
   }
 
   // ================= DADOS DO SERVIDOR =================
@@ -514,6 +547,7 @@ PONTE (+ BAT) “Frase da ponte...”
     state.setlist.push(cifra);
     renderSetlist();
     renderLibraryGrid();
+    pulseFilenamePreview();
     showToast(`"${cifra.name}" adicionada à ficha do repertório.`, 'success');
   }
 
@@ -712,9 +746,15 @@ PONTE (+ BAT) “Frase da ponte...”
       setlistCounts.set(item.id, (setlistCounts.get(item.id) || 0) + 1);
     }
 
-    for (const cifra of state.filteredCifras) {
+    state.filteredCifras.forEach((cifra, cardIdx) => {
       const inCount = setlistCounts.get(cifra.id) || 0;
       const card = createEl('article', `cifra-card${inCount > 0 ? ' is-in-setlist' : ''}`);
+      card.style.setProperty('--stagger', String(Math.min(cardIdx, 12)));
+      card.addEventListener('pointermove', (e) => {
+        const rect = card.getBoundingClientRect();
+        card.style.setProperty('--mx', `${e.clientX - rect.left}px`);
+        card.style.setProperty('--my', `${e.clientY - rect.top}px`);
+      });
 
       const top = createEl('div', 'cifra-card-top');
       const head = createEl('div', 'cifra-card-head');
@@ -792,7 +832,7 @@ PONTE (+ BAT) “Frase da ponte...”
       card.appendChild(top);
       card.appendChild(actions);
       els.libraryGrid.appendChild(card);
-    }
+    });
   }
 
   // ================= HISTÓRICO =================
@@ -1841,12 +1881,131 @@ PONTE (+ BAT) “Frase da ponte...”
     });
   }
 
+  // ================= DINÂMICA VISUAL (VÍDEO FIXO, SCROLL & REVEAL) =================
+  function setupKineticUI() {
+    const prefersReduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+    // Controle do vídeo fixo de fundo (sincronizado com os eventos reais do <video>)
+    if (els.bgVideo && els.btnBgToggle) {
+      const syncVideoUi = () => {
+        const paused = Boolean(els.bgVideo.paused || els.bgVideo.ended);
+        els.btnBgToggle.classList.toggle('is-paused', paused);
+        els.btnBgToggle.setAttribute('aria-pressed', String(paused));
+        const label = paused ? 'Reproduzir vídeo de fundo' : 'Pausar vídeo de fundo';
+        els.btnBgToggle.setAttribute('aria-label', label);
+        els.btnBgToggle.title = label;
+        if (els.bgStage) els.bgStage.classList.toggle('is-paused', paused);
+      };
+
+      els.bgVideo.addEventListener('play', syncVideoUi);
+      els.bgVideo.addEventListener('playing', syncVideoUi);
+      els.bgVideo.addEventListener('pause', syncVideoUi);
+
+      if (prefersReduced) {
+        els.bgVideo.pause();
+        syncVideoUi();
+      } else {
+        const playAttempt = els.bgVideo.play();
+        if (playAttempt && typeof playAttempt.then === 'function') {
+          playAttempt.then(syncVideoUi).catch(syncVideoUi);
+        } else {
+          syncVideoUi();
+        }
+      }
+
+      els.btnBgToggle.addEventListener('click', () => {
+        if (els.bgVideo.paused) {
+          els.bgVideo.play().then(syncVideoUi).catch(syncVideoUi);
+        } else {
+          els.bgVideo.pause();
+          syncVideoUi();
+        }
+      });
+    }
+
+    // Botão Voltar ao Início com rolagem suave
+    if (els.btnBackTop) {
+      els.btnBackTop.addEventListener('click', () => {
+        window.scrollTo({
+          top: 0,
+          behavior: prefersReduced ? 'auto' : 'smooth',
+        });
+      });
+    }
+
+    // Barra de progresso de rolagem + profundidade do cabeçalho + nav ativa (ScrollSpy)
+    const sections = ['repertorio', 'biblioteca', 'separar', 'historico']
+      .map((id) => document.getElementById(id))
+      .filter(Boolean);
+    const navLinks = Array.from(document.querySelectorAll('.desktop-nav .nav-link'));
+
+    let scrollTicking = false;
+    function updateScrollEffects() {
+      scrollTicking = false;
+      const scrollY = window.scrollY || window.pageYOffset || 0;
+      const maxScroll = Math.max(1, document.documentElement.scrollHeight - window.innerHeight);
+      const ratio = Math.min(1, Math.max(0, scrollY / maxScroll));
+
+      if (els.scrollProgress) {
+        els.scrollProgress.style.transform = `scaleX(${ratio})`;
+      }
+      if (els.siteHeader) {
+        els.siteHeader.classList.toggle('is-scrolled', scrollY > 18);
+      }
+      if (els.btnBackTop) {
+        els.btnBackTop.classList.toggle('is-visible', scrollY > 260);
+      }
+
+      let activeId = sections[0] ? sections[0].id : '';
+      const probeY = scrollY + 180;
+      for (const sec of sections) {
+        if (sec.offsetTop <= probeY) activeId = sec.id;
+      }
+      navLinks.forEach((link) => {
+        const isCurrent = link.getAttribute('href') === `#${activeId}`;
+        link.classList.toggle('is-active', isCurrent);
+      });
+    }
+
+    window.addEventListener(
+      'scroll',
+      () => {
+        if (!scrollTicking) {
+          scrollTicking = true;
+          window.requestAnimationFrame(updateScrollEffects);
+        }
+      },
+      { passive: true }
+    );
+    updateScrollEffects();
+
+    // Revelação suave das seções ao rolar
+    const revealItems = Array.from(document.querySelectorAll('.reveal-item'));
+    if (prefersReduced || typeof IntersectionObserver === 'undefined') {
+      revealItems.forEach((el) => el.classList.add('is-visible'));
+    } else {
+      const observer = new IntersectionObserver(
+        (entries) => {
+          entries.forEach((entry) => {
+            if (entry.isIntersecting) {
+              entry.target.classList.add('is-visible');
+              observer.unobserve(entry.target);
+            }
+          });
+        },
+        { threshold: 0.08, rootMargin: '0px 0px -32px 0px' }
+      );
+      revealItems.forEach((el) => observer.observe(el));
+    }
+  }
+
   // ================= INICIALIZAÇÃO =================
   function init() {
     populateKeySelects();
     els.repDate.value = getLocalTodayIso();
     updateFilenamePreview();
     setupEvents();
+    setupKineticUI();
     loadCifras();
     loadRepertorios();
   }

@@ -13,3 +13,5 @@ services:
         value: 10
       - key: DATABASE_URL
         sync: false
+      - key: ALLOWED_ORIGIN
+        sync: false

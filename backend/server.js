@@ -235,29 +235,45 @@ function handleCifraUpload(req, res, next) {
 // ROTAS DA API
 // ============================================================================
 
-app.get('/api/health', (_req, res) => {
-  const stats = db.getStats();
-  res.json({ ok: true, service: 'CentrCifr API', stats });
+app.get('/api/health', async (_req, res, next) => {
+  try {
+    const stats = await db.getStats();
+    return res.json({
+      ok: true,
+      service: 'CentrCifr API',
+      database: db.isPostgres ? 'postgresql' : 'sqlite',
+      stats,
+    });
+  } catch (err) {
+    return next(err);
+  }
 });
 
-app.get('/api/cifras', (req, res) => {
-  const q = typeof req.query.q === 'string' ? req.query.q.slice(0, 120) : '';
-  const type = req.query.type === 'text' || req.query.type === 'pdf' ? req.query.type : '';
-  const key = typeof req.query.key === 'string' && db.ALLOWED_KEYS.has(req.query.key) ? req.query.key : '';
+app.get('/api/cifras', async (req, res, next) => {
+  try {
+    const q = typeof req.query.q === 'string' ? req.query.q.slice(0, 120) : '';
+    const type = req.query.type === 'text' || req.query.type === 'pdf' ? req.query.type : '';
+    const key = typeof req.query.key === 'string' && db.ALLOWED_KEYS.has(req.query.key) ? req.query.key : '';
 
-  const cifras = db.listCifras({ q, type, key });
-  const stats = db.getStats();
-  res.json({ cifras, stats });
+    const [cifras, stats] = await Promise.all([db.listCifras({ q, type, key }), db.getStats()]);
+    return res.json({ cifras, stats });
+  } catch (err) {
+    return next(err);
+  }
 });
 
-app.get('/api/cifras/:id', (req, res) => {
-  const id = parsePositiveInt(req.params.id);
-  if (!id) return res.status(400).json({ error: 'ID de cifra inválido.' });
+app.get('/api/cifras/:id', async (req, res, next) => {
+  try {
+    const id = parsePositiveInt(req.params.id);
+    if (!id) return res.status(400).json({ error: 'ID de cifra inválido.' });
 
-  const cifra = db.getCifraById(id, { includeBinary: false });
-  if (!cifra) return res.status(404).json({ error: 'Cifra não encontrada.' });
+    const cifra = await db.getCifraById(id, { includeBinary: false });
+    if (!cifra) return res.status(404).json({ error: 'Cifra não encontrada.' });
 
-  return res.json({ cifra });
+    return res.json({ cifra });
+  } catch (err) {
+    return next(err);
+  }
 });
 
 app.get('/api/cifras/:id/pdf', async (req, res, next) => {
@@ -265,7 +281,7 @@ app.get('/api/cifras/:id/pdf', async (req, res, next) => {
     const id = parsePositiveInt(req.params.id);
     if (!id) return res.status(400).json({ error: 'ID de cifra inválido.' });
 
-    const cifra = db.getCifraById(id, { includeBinary: true });
+    const cifra = await db.getCifraById(id, { includeBinary: true });
     if (!cifra) return res.status(404).json({ error: 'Cifra não encontrada.' });
 
     const pdfBuffer = await generateSingleCifraPdf(cifra);
@@ -281,26 +297,30 @@ app.get('/api/cifras/:id/pdf', async (req, res, next) => {
   }
 });
 
-app.get('/api/cifras/:id/txt', (req, res) => {
-  const id = parsePositiveInt(req.params.id);
-  if (!id) return res.status(400).json({ error: 'ID de cifra inválido.' });
+app.get('/api/cifras/:id/txt', async (req, res, next) => {
+  try {
+    const id = parsePositiveInt(req.params.id);
+    if (!id) return res.status(400).json({ error: 'ID de cifra inválido.' });
 
-  const cifra = db.getCifraById(id, { includeBinary: false });
-  if (!cifra) return res.status(404).json({ error: 'Cifra não encontrada.' });
+    const cifra = await db.getCifraById(id, { includeBinary: false });
+    if (!cifra) return res.status(404).json({ error: 'Cifra não encontrada.' });
 
-  if (cifra.type !== 'text') {
-    return res.status(400).json({
-      error: 'Esta cifra foi enviada como PDF binário. Baixe no formato PDF.',
-    });
+    if (cifra.type !== 'text') {
+      return res.status(400).json({
+        error: 'Esta cifra foi enviada como PDF binário. Baixe no formato PDF.',
+      });
+    }
+
+    const txtContent = formatCifraAsTxt(cifra);
+    const filename = `${slugifyFilename(cifra.name)}.txt`;
+
+    res.setHeader('Content-Type', 'text/plain; charset=utf-8');
+    res.setHeader('Content-Disposition', `attachment; filename="${filename}"`);
+    res.setHeader('Cache-Control', 'no-store');
+    return res.send(txtContent);
+  } catch (err) {
+    return next(err);
   }
-
-  const txtContent = formatCifraAsTxt(cifra);
-  const filename = `${slugifyFilename(cifra.name)}.txt`;
-
-  res.setHeader('Content-Type', 'text/plain; charset=utf-8');
-  res.setHeader('Content-Disposition', `attachment; filename="${filename}"`);
-  res.setHeader('Cache-Control', 'no-store');
-  return res.send(txtContent);
 });
 
 // Exporta múltiplas cifras separadas por nome em um pacote ZIP (.pdf ou .txt)
@@ -324,7 +344,7 @@ app.post('/api/export/zip', writeLimiter, async (req, res, next) => {
       return res.status(400).json({ error: 'Lista de cifras inválida.' });
     }
 
-    const cifras = db.getCifrasByIds(parsedIds);
+    const cifras = await db.getCifrasByIds(parsedIds);
     if (cifras.length === 0) {
       return res.status(404).json({ error: 'Nenhuma cifra encontrada para exportação.' });
     }
@@ -434,14 +454,14 @@ app.post('/api/split/text/commit', writeLimiter, handleCifraUpload, async (req, 
       const created = [];
       const skipped = [];
       for (const item of validated) {
-        const dup = db.findCifraByNormalizedName(item.name);
+        const dup = await db.findCifraByNormalizedName(item.name);
         if (dup) {
           skipped.push(item.name);
           continue;
         }
-        created.push(db.createCifra(item));
+        created.push(await db.createCifra(item));
       }
-      return res.status(201).json({ created, skipped, stats: db.getStats() });
+      return res.status(201).json({ created, skipped, stats: await db.getStats() });
     }
 
     const entries = [];
@@ -543,13 +563,13 @@ app.post('/api/split/pdf', writeLimiter, handleCifraUpload, async (req, res, nex
       const created = [];
       const skipped = [];
       for (const item of sliced) {
-        const dup = db.findCifraByNormalizedName(item.name);
+        const dup = await db.findCifraByNormalizedName(item.name);
         if (dup) {
           skipped.push(item.name);
           continue;
         }
         created.push(
-          db.createCifra({
+          await db.createCifra({
             name: item.name,
             artist: item.artist,
             musical_key: item.musical_key,
@@ -564,7 +584,7 @@ app.post('/api/split/pdf', writeLimiter, handleCifraUpload, async (req, res, nex
           })
         );
       }
-      return res.status(201).json({ created, skipped, stats: db.getStats() });
+      return res.status(201).json({ created, skipped, stats: await db.getStats() });
     }
 
     const entries = sliced.map((item) => ({
@@ -590,7 +610,7 @@ app.post('/api/cifras', writeLimiter, handleCifraUpload, async (req, res, next) 
 
     const payload = { ...validation.data };
 
-    const duplicate = db.findCifraByNormalizedName(payload.name);
+    const duplicate = await db.findCifraByNormalizedName(payload.name);
     if (duplicate) {
       return res.status(409).json({
         error: `Já existe uma cifra cadastrada com o nome "${duplicate.name}".`,
@@ -611,8 +631,8 @@ app.post('/api/cifras', writeLimiter, handleCifraUpload, async (req, res, next) 
       payload.page_count = inspection.pageCount;
     }
 
-    const created = db.createCifra(payload);
-    return res.status(201).json({ cifra: created, stats: db.getStats() });
+    const created = await db.createCifra(payload);
+    return res.status(201).json({ cifra: created, stats: await db.getStats() });
   } catch (err) {
     return next(err);
   }
@@ -623,7 +643,7 @@ app.put('/api/cifras/:id', writeLimiter, handleCifraUpload, async (req, res, nex
     const id = parsePositiveInt(req.params.id);
     if (!id) return res.status(400).json({ error: 'ID de cifra inválido.' });
 
-    const existing = db.getCifraById(id, { includeBinary: true });
+    const existing = await db.getCifraById(id, { includeBinary: true });
     if (!existing) return res.status(404).json({ error: 'Cifra não encontrada.' });
 
     const validation = validateCifraFields(req.body || {}, {
@@ -636,7 +656,7 @@ app.put('/api/cifras/:id', writeLimiter, handleCifraUpload, async (req, res, nex
 
     const payload = { ...validation.data };
 
-    const duplicate = db.findCifraByNormalizedName(payload.name, id);
+    const duplicate = await db.findCifraByNormalizedName(payload.name, id);
     if (duplicate) {
       return res.status(409).json({
         error: `Já existe outra cifra cadastrada com o nome "${duplicate.name}".`,
@@ -660,26 +680,34 @@ app.put('/api/cifras/:id', writeLimiter, handleCifraUpload, async (req, res, nex
       }
     }
 
-    const updated = db.updateCifra(id, payload);
-    return res.json({ cifra: updated, stats: db.getStats() });
+    const updated = await db.updateCifra(id, payload);
+    return res.json({ cifra: updated, stats: await db.getStats() });
   } catch (err) {
     return next(err);
   }
 });
 
-app.delete('/api/cifras/:id', writeLimiter, (req, res) => {
-  const id = parsePositiveInt(req.params.id);
-  if (!id) return res.status(400).json({ error: 'ID de cifra inválido.' });
+app.delete('/api/cifras/:id', writeLimiter, async (req, res, next) => {
+  try {
+    const id = parsePositiveInt(req.params.id);
+    if (!id) return res.status(400).json({ error: 'ID de cifra inválido.' });
 
-  const deleted = db.deleteCifra(id);
-  if (!deleted) return res.status(404).json({ error: 'Cifra não encontrada.' });
+    const deleted = await db.deleteCifra(id);
+    if (!deleted) return res.status(404).json({ error: 'Cifra não encontrada.' });
 
-  return res.json({ ok: true, stats: db.getStats() });
+    return res.json({ ok: true, stats: await db.getStats() });
+  } catch (err) {
+    return next(err);
+  }
 });
 
-app.get('/api/repertorios', (_req, res) => {
-  const repertorios = db.listRepertorios(40);
-  res.json({ repertorios });
+app.get('/api/repertorios', async (_req, res, next) => {
+  try {
+    const repertorios = await db.listRepertorios(40);
+    return res.json({ repertorios });
+  } catch (err) {
+    return next(err);
+  }
 });
 
 app.post('/api/repertorios/pdf', writeLimiter, async (req, res, next) => {
@@ -718,7 +746,7 @@ app.post('/api/repertorios/pdf', writeLimiter, async (req, res, next) => {
       return res.status(400).json({ error: 'A lista de cifras contém identificadores inválidos.' });
     }
 
-    const orderedCifras = db.getCifrasByIds(parsedIds);
+    const orderedCifras = await db.getCifrasByIds(parsedIds);
     if (orderedCifras.length !== parsedIds.length) {
       return res.status(404).json({
         error: 'Uma ou mais cifras selecionadas não foram encontradas no banco de dados.',
@@ -735,7 +763,7 @@ app.post('/api/repertorios/pdf', writeLimiter, async (req, res, next) => {
 
     let savedRepertorio = null;
     if (saveHistory) {
-      savedRepertorio = db.saveRepertorio({
+      savedRepertorio = await db.saveRepertorio({
         play_date: playDate,
         event_title: eventTitle,
         notes,
@@ -763,7 +791,7 @@ app.get('/api/repertorios/:id/pdf', writeLimiter, async (req, res, next) => {
     const id = parsePositiveInt(req.params.id);
     if (!id) return res.status(400).json({ error: 'ID de repertório inválido.' });
 
-    const rep = db.getRepertorioById(id);
+    const rep = await db.getRepertorioById(id);
     if (!rep) return res.status(404).json({ error: 'Repertório não encontrado.' });
 
     if (!rep.items || rep.items.length === 0) {
@@ -772,7 +800,7 @@ app.get('/api/repertorios/:id/pdf', writeLimiter, async (req, res, next) => {
       });
     }
 
-    const orderedCifras = db.getCifrasByIds(rep.items.map((i) => i.id));
+    const orderedCifras = await db.getCifrasByIds(rep.items.map((i) => i.id));
     const pdfBuffer = await generateRepertorioPdf({
       playDate: rep.play_date,
       eventTitle: rep.event_title,
@@ -793,14 +821,18 @@ app.get('/api/repertorios/:id/pdf', writeLimiter, async (req, res, next) => {
   }
 });
 
-app.delete('/api/repertorios/:id', writeLimiter, (req, res) => {
-  const id = parsePositiveInt(req.params.id);
-  if (!id) return res.status(400).json({ error: 'ID de repertório inválido.' });
+app.delete('/api/repertorios/:id', writeLimiter, async (req, res, next) => {
+  try {
+    const id = parsePositiveInt(req.params.id);
+    if (!id) return res.status(400).json({ error: 'ID de repertório inválido.' });
 
-  const deleted = db.deleteRepertorio(id);
-  if (!deleted) return res.status(404).json({ error: 'Repertório não encontrado.' });
+    const deleted = await db.deleteRepertorio(id);
+    if (!deleted) return res.status(404).json({ error: 'Repertório não encontrado.' });
 
-  return res.json({ ok: true, stats: db.getStats() });
+    return res.json({ ok: true, stats: await db.getStats() });
+  } catch (err) {
+    return next(err);
+  }
 });
 
 // Serve o front-end estático localmente (opcional quando hospedado em servidor único)
@@ -830,12 +862,18 @@ app.use((err, _req, res, _next) => {
   });
 });
 
-// Inicializa o banco antes de abrir a porta
-db.getDb();
+// Inicializa o banco (PostgreSQL quando DATABASE_URL existir; caso contrário SQLite local)
+const readyPromise = db.initDb().catch((err) => {
+  console.error('[CentrCifr DB Init Error]', err);
+  if (require.main === module) process.exit(1);
+});
 
 if (require.main === module) {
-  app.listen(PORT, () => {
-    console.log(`CentrCifr rodando em http://localhost:${PORT}`);
+  readyPromise.then(() => {
+    app.listen(PORT, () => {
+      const mode = db.isPostgres ? 'PostgreSQL' : 'SQLite local';
+      console.log(`CentrCifr rodando em http://localhost:${PORT} (Banco: ${mode})`);
+    });
   });
 }
 

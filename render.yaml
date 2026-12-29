@@ -11,5 +11,5 @@ services:
         value: 22.14.0
       - key: MAX_PDF_MB
         value: 10
-      - key: DB_PATH
-        value: ./data/cifras.db
+      - key: DATABASE_URL
+        sync: false

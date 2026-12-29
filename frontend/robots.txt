@@ -1,4 +1,4 @@
 User-agent: *
 Allow: /
 
-Sitemap: https://centrcifr.app/sitemap.xml
+Sitemap: https://centrcifr.vercel.app/sitemap.xml

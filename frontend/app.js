@@ -2,7 +2,7 @@
   'use strict';
 
   // Detecção automática de ambiente (local vs produção desacoplada)
-  const PROD_API_URL = ''; // Ex: 'https://sua-api.onrender.com' quando hospedar front e back separados
+  const PROD_API_URL = 'https://centrcifr.onrender.com';
   function resolveApiBase() {
     const { hostname, port, protocol } = window.location;
     if (protocol === 'file:') return 'http://localhost:3001';
@@ -420,6 +420,9 @@ PONTE (+ BAT) “Frase da ponte...”
 
   // ================= DADOS DO SERVIDOR =================
   async function loadCifras() {
+    const slowTimer = window.setTimeout(() => {
+      showToast('Conectando ao servidor CentrCifr... aguarde alguns segundos.');
+    }, 3500);
     try {
       const res = await apiFetch('/api/cifras');
       const data = await res.json();
@@ -431,6 +434,8 @@ PONTE (+ BAT) “Frase da ponte...”
       renderExportList();
     } catch (err) {
       showToast(err.message || 'Falha ao carregar o banco de cifras.', 'error');
+    } finally {
+      window.clearTimeout(slowTimer);
     }
   }
 
